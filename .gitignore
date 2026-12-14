@@ -114,3 +114,9 @@ backend/tmp_*
 .zocde/
 # Generated locally by scripts/export-theme-skins.ts.
 /web/theme-skins-install.js
+
+# huabu: 本地/敏感
+backup/
+secrets/
+*.pem
+*.key

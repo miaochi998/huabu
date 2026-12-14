@@ -32,3 +32,13 @@ web/out
 .settings-key
 .env*
 !.env.example
+
+# huabu: 敏感/本地文件不进构建上下文
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets
+backup
+CHANGELOG.local.md

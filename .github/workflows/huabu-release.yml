@@ -1,0 +1,79 @@
+name: huabu-release
+
+# 自建镜像发布：backend + web 两个镜像，同一 tag，linux/amd64 → Docker Hub（miaochi/huabu-*）
+# 触发：推送 tag（形如 v1.9.2-local.20261214-1）或手动 workflow_dispatch 输入 tag。
+# 凭据只来自 GitHub Secrets：DOCKERHUB_USERNAME、DOCKERHUB_TOKEN。
+
+on:
+  push:
+    tags:
+      - "v*-local.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, e.g. v1.9.2-local.20261214-1"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: huabu-release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  BACKEND_IMAGE: miaochi/huabu-backend
+  WEB_IMAGE: miaochi/huabu-web
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: tag
+        run: |
+          TAG="${{ github.event.inputs.tag }}"
+          if [ -z "$TAG" ]; then TAG="${GITHUB_REF_NAME}"; fi
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9A-Za-z._-]*-local\.[0-9A-Za-z._-]+$'; then
+            echo "::error::Invalid release tag: $TAG"
+            exit 1
+          fi
+          echo "value=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Release tag: $TAG"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push backend (linux/amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./backend/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.BACKEND_IMAGE }}:${{ steps.tag.outputs.value }}
+          build-args: |
+            BUILD_VERSION=${{ steps.tag.outputs.value }}
+            BUILD_COMMIT=${{ github.sha }}
+
+      - name: Build and push web (linux/amd64)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.WEB_IMAGE }}:${{ steps.tag.outputs.value }}
+          build-args: |
+            BUILD_VERSION=${{ steps.tag.outputs.value }}
+            BUILD_COMMIT=${{ github.sha }}
