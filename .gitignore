@@ -126,3 +126,9 @@ backend/tmp_*
 /yingce-bridge-desktop/node_modules/
 /dist-bridge/
 /release-assets/
+
+# huabu: 本地/敏感
+backup/
+secrets/
+*.pem
+*.key
