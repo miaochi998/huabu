@@ -63,22 +63,13 @@ export function startEcommerceDownload(items: EcommerceExportItem[]): boolean {
             }
         };
         document.body.append(frame);
-        const form = document.createElement("form");
-        form.method = "post";
-        form.action = `${String(apiBaseURL).replace(/\/+$/, "")}/ecommerce/download`;
-        form.hidden = true;
-        form.target = frame.name;
-        for (const item of items) {
-            const field = document.createElement("input");
-            field.type = "hidden";
-            field.name = "resourceId";
-            field.value = item.resourceId!;
-            form.append(field);
-        }
-        document.body.append(form);
+        // 走同源 GET（iframe 导航）而不是表单 POST：GET 导航携带登录 Cookie 且不带 Origin 头；
+        // 表单 POST 在部分浏览器会以 Origin: null 发出，被服务端 CORS 拒绝（403 不允许的跨域来源）。
+        // 后端 /ecommerce/download 同时支持 GET 的多个 resourceId 参数（c.QueryArray）。
+        const params = new URLSearchParams();
+        for (const item of items) params.append("resourceId", item.resourceId!);
         submitted = true;
-        form.submit();
-        form.remove();
+        frame.src = `${String(apiBaseURL).replace(/\/+$/, "")}/ecommerce/download?${params.toString()}`;
         return true;
     }
     const url = `${resourceFileUrl(items[0].resourceId!)}?download=1`;
