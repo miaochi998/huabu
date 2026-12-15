@@ -22,5 +22,5 @@
 - **改动**：`web/src/pages/ecommerce/export.ts` —— 多张图片导出由隐藏 iframe 表单 POST 改为**同源 GET**（`/api/ecommerce/download?resourceId=...&resourceId=...`，iframe 导航）。后端 `ecommerce/download` 本来就同时支持 GET/POST（`c.QueryArray("resourceId")` / `c.PostFormArray`），本次只改前端发起方式。
 - **根因**：多图导出时隐藏表单 POST 的请求头为 `origin: null`；后端 `cmd/server/main.go` 的 `cors()` 只接受配置域名来源（同源按 Host 比对），`null` 无法归一化 → 403「不允许的跨域来源」，前端提示「图片导出未完成：不允许的跨域来源。可以重新点击导出。」
 - **验证依据**：浏览器 `page.evaluate` 直接 `fetch('/api/ecommerce/download?resourceId=...×3', {credentials:'include'})` 返回 **200、content-type application/zip、attachment**（带 Cookie 正常）；仅表单 POST 失败。
-- **验证**：GitHub Actions 构建待回填；上线后测试站「导出全部 10 张」→ 应下载「电商图片.zip」。
+- **验证（构建）**：GitHub Actions run `49453569996` 成功（tag `v1.9.2-local.20261215-1`），Docker Hub 已推送 `miaochi/huabu-backend` 与 `miaochi/huabu-web` 同 tag（linux/amd64）。**部署验证待做**：升级测试机后，在项目页点「导出全部 10 张」→ 应下载「电商图片.zip」；生产同。
 - **回滚**：回退到上一个 tag `v1.9.2-local.20261214-1` 的镜像。
