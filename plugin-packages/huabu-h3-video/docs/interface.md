@@ -1,11 +1,11 @@
-# huabu-h3-video 接口字段（v1.1.0）
+# huabu-h3-video 接口字段（v1.2.0 · Pika Flex 6 步）
 
 ## 协议身份
 
 - 插件 ID：`huabu-h3-video`；Provider ID：`huabu-h3-video`
 - Base URL：`https://yingce.bonnei.com/h3-gateway`
-- 鉴权：`Authorization: <H3 网关令牌>`（后台渠道 API Key 填网关令牌）
-- 创建：`POST /api/v1/comfyui/comfyui_workflow/fasth3_0921`
+- 鉴权：`Authorization: <H3 网关令牌>`（测试站渠道 API Key 填网关令牌）
+- 创建：`POST /api/v1/comfyui/comfyui_workflow/fasth3_0921`（保持原工作流 ID / 模型 ID 兼容）
 - 查询：`GET /api/v1/comfyui/comfyui_workflow/result/{task_id}`
 
 ## 创建请求（JSON）
@@ -13,23 +13,23 @@
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `prompt` | string | 必填，1–12000 字符 |
-| `duration` | integer | 4–8 秒，默认 5 |
-| `resolution` | string | `720p` 或 `960p`（首采样 megapixels 0.25 / 0.4，随后 ×2） |
-| `ratio` | string | `16:9` 或 `9:16`；仅文生视频使用；首帧图生视频跟随首帧图片宽高比 |
-| `first_frame` | string | 可选，公网可达的 http(s) 首帧图片 URL；传了就走首帧图生视频工作流 |
+| `duration` | integer | 4–8 秒，默认 5；帧数按 H3 17k+5 网格取整（5 秒→124 帧） |
+| `resolution` | string | 兼容字段：`720p` 或 `960p`（含旧别名）；**两者均输出 H3 原生 768p（约 0.98MP）** |
+| `ratio` | string | `16:9` → 1344×768；`9:16` → 768×1344；默认 `16:9` |
+| `first_frame` | string | 可选，公网可达的 http(s) 首帧图片 URL；**提供则走首帧图生视频（FL2VA first_frame），省略则走文生视频（T2V）** |
 
-- `first_frame` 来自影策 `request.images` 中 role=`first_frame` 的图片（单张图 image_to_video 时由宿主自动标注；也回退取第一张图片）。影策对声明了 `requiresPublicMediaUrls=true` 的协议会自动生成对象存储签名 URL。
-- 不支持尾帧、多张参考图、参考视频/音频；对应输入会被网关拒绝。
 - 插件 create 请求体映射：`prompt←request.prompt`、`duration←request.duration`、`resolution←lower(request.resolution)`、`ratio←request.aspectRatio`、`first_frame←request.images[role=first_frame].value`（回退第一张图，`$omitEmpty`）。
+- 本插件能力配置只开放文生视频与单张首帧图生视频；不支持尾帧、多参考图、参考视频/音频（网关会拒绝这些字段）。
 
-## 网关工作流选择与参数映射
+## 网关后端实现（Pika H3 Flex 6 步）
 
-| 场景 | 模板 | 关键改动 |
-|---|---|---|
-| 无 first_frame（文生） | `fasth3_prompt.json`（54 节点 UI 图 → 34 节点 API prompt） | 节点 352 prompt；265 秒数；350 ResolutionSelector：`aspect_ratio` = 16:9 (Widescreen) 或 9:16 (Portrait Widescreen)，`megapixels`=0.25（720p）或 0.4（960p），`multiple=32` |
-| 有 first_frame（首帧图生） | `fasth3_first_frame_prompt.json`（66 节点 UI 图 → 43 节点 API prompt，FastH3 首帧参考视频-双采样 0930） | 节点 352 prompt；265 秒数；357 LoadImage 图片名（网关先下载首帧→`POST /upload/image` 到 ComfyUI input）；370 ImageScaleToTotalPixels `megapixels`=0.25/0.4（节点 376=true 时 374/375 宽高跟随首帧）；358 参考图编码缩放保持 1MP |
-
-两条工作流最终都取节点 `284`（`video/Multi-shot_FastH3_*.mp4`，第二次采样成片）作为结果；节点 98 为预览。
+- 模型：官方 `minimax_h3_fl2va_pruned_int8_convrot.safetensors`（20.97GB，pruned INT8）作为 FL2VA 基座，叠加载 `pika_h3_flex_fl2va_v1_bf16.safetensors`（1.96GB，ComfyUI `LoraLoaderModelOnly`，strength 1.0）。
+- 共用：`qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors` 文本编码器、`minimax_h3_video_vae_fp16.safetensors` 视频 VAE、`minimax_h3_audio_vae_fp32.safetensors` 音频 VAE。
+- 采样：`KSamplerSelect lcm` + `ManualSigmas("1.0, 0.972973, 0.923077, 0.8, 0.571429, 0.333333, 0.0")`、CFG 1.0；`MiniMaxH3ImageToVideo` 的 `width/height` 直接设为 1344×768 或 768×1344，`length` 为 17k+5 帧数；不叠加 Turbo/Lightning。
+- 文生（无 first_frame）：`pika_h3_t2v_prompt.json`（16 节点 API prompt，无 LoadImage）。
+- 首帧图生（有 first_frame）：`pika_h3_i2v_prompt.json`（17 节点 API prompt，LoadImage 节点 148 接 `MiniMaxH3ImageToVideo.first_frame`）；网关先下载首帧 → `POST /upload/image` 到 ComfyUI input → 填节点 148 `image`。
+- 两条工作流最终都取 SaveVideo 节点 `92` 的成片（`video/huabu_h3_pika_t2v_*` / `video/huabu_h3_pika_i2v_*`）。
+- 旧 FastH3 模板文件仍保留在网关目录作回滚参考，但新任务不再使用。
 
 ## 响应
 
@@ -52,9 +52,9 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "huabu-h3-video",
   "name": "自建 H3 GPU 视频",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "huabu",
-  "description": "通过自建 H3 网关调用 AutoDL RTX 5090 上的 FastH3 0921：支持文生视频与首帧图生视频（16:9/9:16，720p/960p 档，4–8 秒）。",
+  "description": "通过自建 H3 网关调用 AutoDL RTX 5090 上的 H3 · Pika Flex 6 步：支持文生视频与首帧图生视频（16:9/9:16，原生 768p（1344×768 / 768×1344），4–8 秒，带立体声）。",
   "permissions": [
     "generation.run",
     "media.read"
@@ -108,13 +108,13 @@
             "name": "resolution",
             "type": "string",
             "mapping": "resolution",
-            "description": "输出分辨率标签：720p 或 960p。文生视频时配合画幅比例决定横/竖屏；首帧图生视频时按首帧比例决定画幅，档位控制目标清晰度。"
+            "description": "兼容影策既有选项：720p/960p 均映射到 H3 原生 0.98MP（16:9→1344×768，9:16→768×1344），以获得最佳文字与结构保真。"
           },
           {
             "name": "images",
             "type": "media[]",
             "mapping": "first_frame",
-            "description": "首帧图片（image_to_video 时最多 1 张，必须来自已上传资源，影策会自动发布公网地址）。纯文生视频时不要传图片。"
+            "description": "首帧图片（image_to_video 时 1 张，来自已上传资源，影策自动发布公网地址）。纯文生视频时不要传图片。"
           }
         ],
         "create": {
@@ -221,7 +221,7 @@
     "workflows": [
       {
         "id": "fasth3_0921",
-        "label": "FastH3 0921 文生/首帧生视频（自建 5090）",
+        "label": "H3 · Pika Flex 6步（自建 5090）",
         "providerId": "huabu-h3-video",
         "capability": "video",
         "parameters": [
@@ -245,7 +245,7 @@
               "720p",
               "960p"
             ],
-            "description": "720p 或 960p 档；文生支持 16:9/9:16，首帧图生按首帧比例决定画幅"
+            "description": "720p/960p 均映射 H3 原生 768p；16:9/9:16 由画幅比例决定输出 1344×768 或 768×1344"
           }
         ],
         "defaults": {
