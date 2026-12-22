@@ -2,9 +2,9 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "huabu-h3-video",
   "name": "自建 H3 GPU 视频",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "huabu",
-  "description": "通过自建 H3 网关调用 AutoDL RTX 5090 上的 FastH3 文生视频工作流。",
+  "description": "通过自建 H3 网关调用 AutoDL RTX 5090 上的 FastH3 0921：支持文生视频与首帧图生视频（16:9/9:16，720p/960p 档，4–8 秒）。",
   "permissions": [
     "generation.run",
     "media.read"
@@ -58,7 +58,13 @@
             "name": "resolution",
             "type": "string",
             "mapping": "resolution",
-            "description": "输出分辨率标签，当前仅支持 960p（16:9 横屏，最终 1728×960）。"
+            "description": "输出分辨率标签：720p 或 960p。文生视频时配合画幅比例决定横/竖屏；首帧图生视频时按首帧比例决定画幅，档位控制目标清晰度。"
+          },
+          {
+            "name": "images",
+            "type": "media[]",
+            "mapping": "first_frame",
+            "description": "首帧图片（image_to_video 时最多 1 张，必须来自已上传资源，影策会自动发布公网地址）。纯文生视频时不要传图片。"
           }
         ],
         "create": {
@@ -77,6 +83,60 @@
                 "$lower": {
                   "$ref": "request.resolution"
                 }
+              }
+            },
+            "ratio": {
+              "$omitEmpty": {
+                "$ref": "request.aspectRatio"
+              }
+            },
+            "first_frame": {
+              "$omitEmpty": {
+                "$coalesce": [
+                  {
+                    "$first": {
+                      "$map": {
+                        "from": {
+                          "$filter": {
+                            "from": {
+                              "$sortByOrder": {
+                                "$ref": "request.images"
+                              }
+                            },
+                            "as": "media",
+                            "where": {
+                              "$eq": [
+                                {
+                                  "$ref": "media.role"
+                                },
+                                "first_frame"
+                              ]
+                            }
+                          }
+                        },
+                        "as": "media",
+                        "in": {
+                          "$ref": "media.value"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "$first": {
+                      "$map": {
+                        "from": {
+                          "$sortByOrder": {
+                            "$ref": "request.images"
+                          }
+                        },
+                        "as": "media",
+                        "in": {
+                          "$ref": "media.value"
+                        }
+                      }
+                    }
+                  }
+                ]
               }
             }
           }
@@ -104,13 +164,14 @@
           ],
           "resultKind": "video",
           "resultEphemeral": true
-        }
+        },
+        "requiresPublicMediaUrls": true
       }
     ],
     "workflows": [
       {
         "id": "fasth3_0921",
-        "label": "FastH3 文生视频 0921（自建 5090）",
+        "label": "FastH3 0921 文生/首帧生视频（自建 5090）",
         "providerId": "huabu-h3-video",
         "capability": "video",
         "parameters": [
@@ -131,9 +192,10 @@
             "type": "string",
             "mapping": "resolution",
             "values": [
+              "720p",
               "960p"
             ],
-            "description": "16:9 横屏，最终成片 1728×960"
+            "description": "720p 或 960p 档；文生支持 16:9/9:16，首帧图生按首帧比例决定画幅"
           }
         ],
         "defaults": {
@@ -143,5 +205,5 @@
       }
     ]
   },
-  "documentation": "# huabu H3 自建 GPU 视频\n\n该插件把影策统一视频请求转换为 `huabu-h3-video` 自建网关的异步文生视频任务，网关再调用 AutoDL RTX 5090 实例上的 ComfyUI（FastH3 0921 工作流）。\n\n- 仅支持**文生视频**，16:9 横屏，最终成片 **1728×960 / 24fps / 带 32kHz 立体声**；\n- 时长 **4–8 秒**（整数，默认 5 秒）；\n- 单卡串行排队，实测约 108–113 秒/条；网关地址在插件清单中指向测试站 `https://yingce.bonnei.com/h3-gateway`；\n- 鉴权：后台渠道的 API Key 填写自建 H3 网关令牌（由部署时生成），不是 AutoDL Token。\n\n## 配置\n\n1. 后台「渠道与模型」新增渠道，协议选择本插件 `huabu-h3-video`，Base URL / API Key 按插件配置填写；\n2. 新增模型：模型 ID / 上游模型 ID 均填 `fasth3_0921`，能力为视频，协议 `huabu-h3-video`；\n3. 模型能力参数：时长 4–8 默认 5；比例 16:9；分辨率 `960p`；模式 `text_to_video`；参考图/视频/音频上限为 0；\n4. 开启渠道与模型后在视频节点使用。\n\n## 接口\n\n见 `docs/interface.md`。网关部署与约束说明在项目本机 `infra/h3-gateway/README.md`。\n\n---\n\n# huabu-h3-video 接口字段\n\n## 协议身份\n\n- 插件 ID：`huabu-h3-video`\n- Provider ID：`huabu-h3-video`\n- Base URL：`https://yingce.bonnei.com/h3-gateway`\n- 鉴权：`Authorization: <H3 网关令牌>`（后台渠道 API Key 填写网关令牌）\n- 创建：`POST /api/v1/comfyui/comfyui_workflow/fasth3_0921`\n- 查询：`GET /api/v1/comfyui/comfyui_workflow/result/{task_id}`\n\n## 创建请求（JSON）\n\n| 字段 | 类型 | 说明 |\n|---|---|---|\n| `prompt` | string | 必填，1–12000 字符 |\n| `duration` | integer | 4–8 秒，默认 5 |\n| `resolution` | string | 仅 `960p`（16:9 横屏，成片 1728×960） |\n\n不支持参考图、首尾帧或参考音频；对应输入会被网关拒绝。\n\n## 创建响应\n\n```json\n{\"code\":\"Success\",\"data\":{\"task_id\":\"<uuid>\",\"status\":\"pending\",\"message\":\"已加入队列\"},\"msg\":\"\"}\n```\n\n## 查询响应\n\n- 进行中：`data.status` 为 `pending` / `processing`；\n- 成功：`data.status = \"succeeded\"`，`data.results = [{\"type\":\"video\",\"url\":\"https://yingce.bonnei.com/h3-gateway/api/v1/results/<task_id>?key=<随机key>\"}]`，并附带 `width/height/video_seconds/elapsed_seconds`；\n- 失败：`data.status = \"failed\"`，`data.message` 为错误原因；\n- `code` 非 `Success`（如 `BadRequest` / `Unauthorized` / `InvalidWorkflow` / `NotFound`）时，影策按错误处理，`msg` 为错误说明。\n\n成片 URL 使用随机 key 保护、有时效风险，影策宿主会立即下载并持久化到资产。\n\n<!-- YINGCE_MANIFEST_CONTRACT_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"yingce.plugin/v2\",\n  \"id\": \"huabu-h3-video\",\n  \"name\": \"自建 H3 GPU 视频\",\n  \"version\": \"1.0.0\",\n  \"author\": \"huabu\",\n  \"description\": \"通过自建 H3 网关调用 AutoDL RTX 5090 上的 FastH3 文生视频工作流。\",\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"H3 网关令牌\",\n        \"required\": true,\n        \"description\": \"填写自建 H3 网关部署时生成的访问令牌，不是 AutoDL Token。\"\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"huabu-h3-video\",\n        \"label\": \"自建 H3 GPU 视频\",\n        \"capabilities\": [\n          \"video\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"user.custom-channel\",\n          \"canvas\",\n          \"creation\"\n        ],\n        \"baseUrl\": \"https://yingce.bonnei.com/h3-gateway\",\n        \"auth\": {\n          \"type\": \"header\",\n          \"field\": \"apiKey\",\n          \"header\": \"Authorization\"\n        },\n        \"parameters\": [\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"prompt\",\n            \"description\": \"视频提示词。\"\n          },\n          {\n            \"name\": \"duration\",\n            \"type\": \"integer\",\n            \"mapping\": \"duration\",\n            \"description\": \"视频时长（秒），4–8 秒，默认 5 秒。\"\n          },\n          {\n            \"name\": \"resolution\",\n            \"type\": \"string\",\n            \"mapping\": \"resolution\",\n            \"description\": \"输出分辨率标签，当前仅支持 960p（16:9 横屏，最终 1728×960）。\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/api/v1/comfyui/comfyui_workflow/{{model}}\",\n          \"contentType\": \"application/json\",\n          \"body\": {\n            \"prompt\": {\n              \"$ref\": \"request.prompt\"\n            },\n            \"duration\": {\n              \"$ref\": \"request.duration\"\n            },\n            \"resolution\": {\n              \"$omitEmpty\": {\n                \"$lower\": {\n                  \"$ref\": \"request.resolution\"\n                }\n              }\n            }\n          }\n        },\n        \"poll\": {\n          \"method\": \"GET\",\n          \"path\": \"/api/v1/comfyui/comfyui_workflow/result/{{taskId}}\"\n        },\n        \"response\": {\n          \"taskIdPaths\": [\n            \"data.task_id\"\n          ],\n          \"statusPaths\": [\n            \"data.status\"\n          ],\n          \"errorPaths\": [\n            \"code\"\n          ],\n          \"messagePaths\": [\n            \"data.message\",\n            \"msg\"\n          ],\n          \"resultPaths\": [\n            \"data.results\"\n          ],\n          \"resultKind\": \"video\",\n          \"resultEphemeral\": true\n        }\n      }\n    ],\n    \"workflows\": [\n      {\n        \"id\": \"fasth3_0921\",\n        \"label\": \"FastH3 文生视频 0921（自建 5090）\",\n        \"providerId\": \"huabu-h3-video\",\n        \"capability\": \"video\",\n        \"parameters\": [\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"prompt\"\n          },\n          {\n            \"name\": \"duration\",\n            \"type\": \"integer\",\n            \"mapping\": \"duration\",\n            \"description\": \"视频时长 4–8 秒，默认 5 秒\"\n          },\n          {\n            \"name\": \"resolution\",\n            \"type\": \"string\",\n            \"mapping\": \"resolution\",\n            \"values\": [\n              \"960p\"\n            ],\n            \"description\": \"16:9 横屏，最终成片 1728×960\"\n          }\n        ],\n        \"defaults\": {\n          \"duration\": 5,\n          \"resolution\": \"960p\"\n        }\n      }\n    ]\n  },\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\"\n}\n```\n<!-- YINGCE_MANIFEST_CONTRACT_END -->\n"
+  "documentation": "# huabu H3 自建 GPU 视频\n\n该插件把影策统一视频请求转换为 `huabu-h3-video` 自建网关的异步视频任务，网关再调用 AutoDL RTX 5090 实例上的 ComfyUI：\n\n- **文生视频**：FastH3 0921（双采样）；\n- **首帧图生视频**：FastH3 首帧参考视频 0930（以传入的首帧图片作为首帧/参考，最多 1 张图片）；\n- 画幅：文生支持 **16:9 / 9:16**；首帧图生视频**跟随首帧图片的宽高比**（竖屏关键帧 → 竖屏成片）；\n- 清晰度档：**720p / 960p**（首采样 megapixels 0.25 / 0.4，再 ×2 输出；实际像素按 32 对齐，例如 9:16 720p 约 768×1344，16:9 720p 约 1344×768，960p 为约 960×1728 / 1728×960）；\n- 时长：**4–8 秒**（整数，默认 5 秒）；输出 24fps、带 32kHz 立体声；\n- 单卡串行排队，实测约 108–140 秒/条（视清晰度与首帧模式）；网关地址指向测试站 `https://yingce.bonnei.com/h3-gateway`；\n- 鉴权：后台渠道的 API Key 填自建 H3 网关令牌（不是 AutoDL Token）；首帧图片由影策自动发布为带签名的公网 URL（`requiresPublicMediaUrls=true`）。\n\n## 测试站模型能力配置\n\n- 操作（operations）：`text_to_video`、`image_to_video`；默认 `text_to_video`；\n- 时长：range 4–8，默认 5；比例：`16:9`、`9:16`，默认 `16:9`（首帧图生跟随首帧）；\n- 分辨率：`720p`、`960p`，默认 `960p`；\n- 参考图：`maxImages=1`（`minImages=0`）；不支持视频/音频参考、尾帧、多参考图；\n- 模型 ID / 上游模型 ID：`fasth3_0921`；协议：`huabu-h3-video`。\n\n## 接口\n\n见 `docs/interface.md`。网关部署与约束说明在项目本机 `infra/h3-gateway/README.md`。\n\n---\n\n# huabu-h3-video 接口字段（v1.1.0）\n\n## 协议身份\n\n- 插件 ID：`huabu-h3-video`；Provider ID：`huabu-h3-video`\n- Base URL：`https://yingce.bonnei.com/h3-gateway`\n- 鉴权：`Authorization: <H3 网关令牌>`（后台渠道 API Key 填网关令牌）\n- 创建：`POST /api/v1/comfyui/comfyui_workflow/fasth3_0921`\n- 查询：`GET /api/v1/comfyui/comfyui_workflow/result/{task_id}`\n\n## 创建请求（JSON）\n\n| 字段 | 类型 | 说明 |\n|---|---|---|\n| `prompt` | string | 必填，1–12000 字符 |\n| `duration` | integer | 4–8 秒，默认 5 |\n| `resolution` | string | `720p` 或 `960p`（首采样 megapixels 0.25 / 0.4，随后 ×2） |\n| `ratio` | string | `16:9` 或 `9:16`；仅文生视频使用；首帧图生视频跟随首帧图片宽高比 |\n| `first_frame` | string | 可选，公网可达的 http(s) 首帧图片 URL；传了就走首帧图生视频工作流 |\n\n- `first_frame` 来自影策 `request.images` 中 role=`first_frame` 的图片（单张图 image_to_video 时由宿主自动标注；也回退取第一张图片）。影策对声明了 `requiresPublicMediaUrls=true` 的协议会自动生成对象存储签名 URL。\n- 不支持尾帧、多张参考图、参考视频/音频；对应输入会被网关拒绝。\n- 插件 create 请求体映射：`prompt←request.prompt`、`duration←request.duration`、`resolution←lower(request.resolution)`、`ratio←request.aspectRatio`、`first_frame←request.images[role=first_frame].value`（回退第一张图，`$omitEmpty`）。\n\n## 网关工作流选择与参数映射\n\n| 场景 | 模板 | 关键改动 |\n|---|---|---|\n| 无 first_frame（文生） | `fasth3_prompt.json`（54 节点 UI 图 → 34 节点 API prompt） | 节点 352 prompt；265 秒数；350 ResolutionSelector：`aspect_ratio` = 16:9 (Widescreen) 或 9:16 (Portrait Widescreen)，`megapixels`=0.25（720p）或 0.4（960p），`multiple=32` |\n| 有 first_frame（首帧图生） | `fasth3_first_frame_prompt.json`（66 节点 UI 图 → 43 节点 API prompt，FastH3 首帧参考视频-双采样 0930） | 节点 352 prompt；265 秒数；357 LoadImage 图片名（网关先下载首帧→`POST /upload/image` 到 ComfyUI input）；370 ImageScaleToTotalPixels `megapixels`=0.25/0.4（节点 376=true 时 374/375 宽高跟随首帧）；358 参考图编码缩放保持 1MP |\n\n两条工作流最终都取节点 `284`（`video/Multi-shot_FastH3_*.mp4`，第二次采样成片）作为结果；节点 98 为预览。\n\n## 响应\n\n创建：`{\"code\":\"Success\",\"data\":{\"task_id\":\"<uuid>\",\"status\":\"pending\",\"message\":\"已加入队列\"},\"msg\":\"\"}`\n\n查询：\n\n- `data.status` = `pending` / `processing` / `succeeded` / `failed`；\n- 成功：`data.results = [{\"type\":\"video\",\"url\":\"https://yingce.bonnei.com/h3-gateway/api/v1/results/<task_id>?key=<随机key>\"}]`，附带 `width/height/video_seconds/elapsed_seconds`；\n- 失败：`data.message` 为错误原因（如首帧下载/上传失败、ComfyUI 执行失败、超时）；\n- 成片落盘在网关 `results/`，影策宿主收到后立即下载并持久化到资产。\n\n<!-- YINGCE_MANIFEST_CONTRACT_START -->\n## Manifest 完整接口定义\n\n以下 JSON 与插件包内实际 `manifest.json` 逐字段一致，覆盖插件身份、权限、配置、鉴权、参数、校验、创建、Agent、查询、取消、结果下载、响应和 Agent 响应映射。`documentation` 字段的值就是当前完整文档；为避免文档在自身内部无限递归，JSON 中仅用等义占位文本表示正文。\n\n```json\n{\n  \"apiVersion\": \"yingce.plugin/v2\",\n  \"id\": \"huabu-h3-video\",\n  \"name\": \"自建 H3 GPU 视频\",\n  \"version\": \"1.1.0\",\n  \"author\": \"huabu\",\n  \"description\": \"通过自建 H3 网关调用 AutoDL RTX 5090 上的 FastH3 0921：支持文生视频与首帧图生视频（16:9/9:16，720p/960p 档，4–8 秒）。\",\n  \"permissions\": [\n    \"generation.run\",\n    \"media.read\"\n  ],\n  \"configuration\": {\n    \"fields\": [\n      {\n        \"name\": \"apiKey\",\n        \"type\": \"secret\",\n        \"label\": \"H3 网关令牌\",\n        \"required\": true,\n        \"description\": \"填写自建 H3 网关部署时生成的访问令牌，不是 AutoDL Token。\"\n      }\n    ]\n  },\n  \"contributes\": {\n    \"providers\": [\n      {\n        \"id\": \"huabu-h3-video\",\n        \"label\": \"自建 H3 GPU 视频\",\n        \"capabilities\": [\n          \"video\"\n        ],\n        \"scopes\": [\n          \"admin.system-channel\",\n          \"user.custom-channel\",\n          \"canvas\",\n          \"creation\"\n        ],\n        \"baseUrl\": \"https://yingce.bonnei.com/h3-gateway\",\n        \"auth\": {\n          \"type\": \"header\",\n          \"field\": \"apiKey\",\n          \"header\": \"Authorization\"\n        },\n        \"parameters\": [\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"prompt\",\n            \"description\": \"视频提示词。\"\n          },\n          {\n            \"name\": \"duration\",\n            \"type\": \"integer\",\n            \"mapping\": \"duration\",\n            \"description\": \"视频时长（秒），4–8 秒，默认 5 秒。\"\n          },\n          {\n            \"name\": \"resolution\",\n            \"type\": \"string\",\n            \"mapping\": \"resolution\",\n            \"description\": \"输出分辨率标签：720p 或 960p。文生视频时配合画幅比例决定横/竖屏；首帧图生视频时按首帧比例决定画幅，档位控制目标清晰度。\"\n          },\n          {\n            \"name\": \"images\",\n            \"type\": \"media[]\",\n            \"mapping\": \"first_frame\",\n            \"description\": \"首帧图片（image_to_video 时最多 1 张，必须来自已上传资源，影策会自动发布公网地址）。纯文生视频时不要传图片。\"\n          }\n        ],\n        \"create\": {\n          \"method\": \"POST\",\n          \"path\": \"/api/v1/comfyui/comfyui_workflow/{{model}}\",\n          \"contentType\": \"application/json\",\n          \"body\": {\n            \"prompt\": {\n              \"$ref\": \"request.prompt\"\n            },\n            \"duration\": {\n              \"$ref\": \"request.duration\"\n            },\n            \"resolution\": {\n              \"$omitEmpty\": {\n                \"$lower\": {\n                  \"$ref\": \"request.resolution\"\n                }\n              }\n            },\n            \"ratio\": {\n              \"$omitEmpty\": {\n                \"$ref\": \"request.aspectRatio\"\n              }\n            },\n            \"first_frame\": {\n              \"$omitEmpty\": {\n                \"$coalesce\": [\n                  {\n                    \"$first\": {\n                      \"$map\": {\n                        \"from\": {\n                          \"$filter\": {\n                            \"from\": {\n                              \"$sortByOrder\": {\n                                \"$ref\": \"request.images\"\n                              }\n                            },\n                            \"as\": \"media\",\n                            \"where\": {\n                              \"$eq\": [\n                                {\n                                  \"$ref\": \"media.role\"\n                                },\n                                \"first_frame\"\n                              ]\n                            }\n                          }\n                        },\n                        \"as\": \"media\",\n                        \"in\": {\n                          \"$ref\": \"media.value\"\n                        }\n                      }\n                    }\n                  },\n                  {\n                    \"$first\": {\n                      \"$map\": {\n                        \"from\": {\n                          \"$sortByOrder\": {\n                            \"$ref\": \"request.images\"\n                          }\n                        },\n                        \"as\": \"media\",\n                        \"in\": {\n                          \"$ref\": \"media.value\"\n                        }\n                      }\n                    }\n                  }\n                ]\n              }\n            }\n          }\n        },\n        \"poll\": {\n          \"method\": \"GET\",\n          \"path\": \"/api/v1/comfyui/comfyui_workflow/result/{{taskId}}\"\n        },\n        \"response\": {\n          \"taskIdPaths\": [\n            \"data.task_id\"\n          ],\n          \"statusPaths\": [\n            \"data.status\"\n          ],\n          \"errorPaths\": [\n            \"code\"\n          ],\n          \"messagePaths\": [\n            \"data.message\",\n            \"msg\"\n          ],\n          \"resultPaths\": [\n            \"data.results\"\n          ],\n          \"resultKind\": \"video\",\n          \"resultEphemeral\": true\n        },\n        \"requiresPublicMediaUrls\": true\n      }\n    ],\n    \"workflows\": [\n      {\n        \"id\": \"fasth3_0921\",\n        \"label\": \"FastH3 0921 文生/首帧生视频（自建 5090）\",\n        \"providerId\": \"huabu-h3-video\",\n        \"capability\": \"video\",\n        \"parameters\": [\n          {\n            \"name\": \"prompt\",\n            \"type\": \"string\",\n            \"required\": true,\n            \"mapping\": \"prompt\"\n          },\n          {\n            \"name\": \"duration\",\n            \"type\": \"integer\",\n            \"mapping\": \"duration\",\n            \"description\": \"视频时长 4–8 秒，默认 5 秒\"\n          },\n          {\n            \"name\": \"resolution\",\n            \"type\": \"string\",\n            \"mapping\": \"resolution\",\n            \"values\": [\n              \"720p\",\n              \"960p\"\n            ],\n            \"description\": \"720p 或 960p 档；文生支持 16:9/9:16，首帧图生按首帧比例决定画幅\"\n          }\n        ],\n        \"defaults\": {\n          \"duration\": 5,\n          \"resolution\": \"960p\"\n        }\n      }\n    ]\n  },\n  \"documentation\": \"<当前插件的完整 documentation，由 README.md 与 docs/interface.md 拼接而成；为避免 JSON 递归，此处不重复展开正文。>\"\n}\n```\n<!-- YINGCE_MANIFEST_CONTRACT_END -->\n"
 }

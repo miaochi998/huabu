@@ -1,11 +1,10 @@
-# huabu-h3-video 接口字段
+# huabu-h3-video 接口字段（v1.1.0）
 
 ## 协议身份
 
-- 插件 ID：`huabu-h3-video`
-- Provider ID：`huabu-h3-video`
+- 插件 ID：`huabu-h3-video`；Provider ID：`huabu-h3-video`
 - Base URL：`https://yingce.bonnei.com/h3-gateway`
-- 鉴权：`Authorization: <H3 网关令牌>`（后台渠道 API Key 填写网关令牌）
+- 鉴权：`Authorization: <H3 网关令牌>`（后台渠道 API Key 填网关令牌）
 - 创建：`POST /api/v1/comfyui/comfyui_workflow/fasth3_0921`
 - 查询：`GET /api/v1/comfyui/comfyui_workflow/result/{task_id}`
 
@@ -15,24 +14,33 @@
 |---|---|---|
 | `prompt` | string | 必填，1–12000 字符 |
 | `duration` | integer | 4–8 秒，默认 5 |
-| `resolution` | string | 仅 `960p`（16:9 横屏，成片 1728×960） |
+| `resolution` | string | `720p` 或 `960p`（首采样 megapixels 0.25 / 0.4，随后 ×2） |
+| `ratio` | string | `16:9` 或 `9:16`；仅文生视频使用；首帧图生视频跟随首帧图片宽高比 |
+| `first_frame` | string | 可选，公网可达的 http(s) 首帧图片 URL；传了就走首帧图生视频工作流 |
 
-不支持参考图、首尾帧或参考音频；对应输入会被网关拒绝。
+- `first_frame` 来自影策 `request.images` 中 role=`first_frame` 的图片（单张图 image_to_video 时由宿主自动标注；也回退取第一张图片）。影策对声明了 `requiresPublicMediaUrls=true` 的协议会自动生成对象存储签名 URL。
+- 不支持尾帧、多张参考图、参考视频/音频；对应输入会被网关拒绝。
+- 插件 create 请求体映射：`prompt←request.prompt`、`duration←request.duration`、`resolution←lower(request.resolution)`、`ratio←request.aspectRatio`、`first_frame←request.images[role=first_frame].value`（回退第一张图，`$omitEmpty`）。
 
-## 创建响应
+## 网关工作流选择与参数映射
 
-```json
-{"code":"Success","data":{"task_id":"<uuid>","status":"pending","message":"已加入队列"},"msg":""}
-```
+| 场景 | 模板 | 关键改动 |
+|---|---|---|
+| 无 first_frame（文生） | `fasth3_prompt.json`（54 节点 UI 图 → 34 节点 API prompt） | 节点 352 prompt；265 秒数；350 ResolutionSelector：`aspect_ratio` = 16:9 (Widescreen) 或 9:16 (Portrait Widescreen)，`megapixels`=0.25（720p）或 0.4（960p），`multiple=32` |
+| 有 first_frame（首帧图生） | `fasth3_first_frame_prompt.json`（66 节点 UI 图 → 43 节点 API prompt，FastH3 首帧参考视频-双采样 0930） | 节点 352 prompt；265 秒数；357 LoadImage 图片名（网关先下载首帧→`POST /upload/image` 到 ComfyUI input）；370 ImageScaleToTotalPixels `megapixels`=0.25/0.4（节点 376=true 时 374/375 宽高跟随首帧）；358 参考图编码缩放保持 1MP |
 
-## 查询响应
+两条工作流最终都取节点 `284`（`video/Multi-shot_FastH3_*.mp4`，第二次采样成片）作为结果；节点 98 为预览。
 
-- 进行中：`data.status` 为 `pending` / `processing`；
-- 成功：`data.status = "succeeded"`，`data.results = [{"type":"video","url":"https://yingce.bonnei.com/h3-gateway/api/v1/results/<task_id>?key=<随机key>"}]`，并附带 `width/height/video_seconds/elapsed_seconds`；
-- 失败：`data.status = "failed"`，`data.message` 为错误原因；
-- `code` 非 `Success`（如 `BadRequest` / `Unauthorized` / `InvalidWorkflow` / `NotFound`）时，影策按错误处理，`msg` 为错误说明。
+## 响应
 
-成片 URL 使用随机 key 保护、有时效风险，影策宿主会立即下载并持久化到资产。
+创建：`{"code":"Success","data":{"task_id":"<uuid>","status":"pending","message":"已加入队列"},"msg":""}`
+
+查询：
+
+- `data.status` = `pending` / `processing` / `succeeded` / `failed`；
+- 成功：`data.results = [{"type":"video","url":"https://yingce.bonnei.com/h3-gateway/api/v1/results/<task_id>?key=<随机key>"}]`，附带 `width/height/video_seconds/elapsed_seconds`；
+- 失败：`data.message` 为错误原因（如首帧下载/上传失败、ComfyUI 执行失败、超时）；
+- 成片落盘在网关 `results/`，影策宿主收到后立即下载并持久化到资产。
 
 <!-- YINGCE_MANIFEST_CONTRACT_START -->
 ## Manifest 完整接口定义
@@ -44,9 +52,9 @@
   "apiVersion": "yingce.plugin/v2",
   "id": "huabu-h3-video",
   "name": "自建 H3 GPU 视频",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "huabu",
-  "description": "通过自建 H3 网关调用 AutoDL RTX 5090 上的 FastH3 文生视频工作流。",
+  "description": "通过自建 H3 网关调用 AutoDL RTX 5090 上的 FastH3 0921：支持文生视频与首帧图生视频（16:9/9:16，720p/960p 档，4–8 秒）。",
   "permissions": [
     "generation.run",
     "media.read"
@@ -100,7 +108,13 @@
             "name": "resolution",
             "type": "string",
             "mapping": "resolution",
-            "description": "输出分辨率标签，当前仅支持 960p（16:9 横屏，最终 1728×960）。"
+            "description": "输出分辨率标签：720p 或 960p。文生视频时配合画幅比例决定横/竖屏；首帧图生视频时按首帧比例决定画幅，档位控制目标清晰度。"
+          },
+          {
+            "name": "images",
+            "type": "media[]",
+            "mapping": "first_frame",
+            "description": "首帧图片（image_to_video 时最多 1 张，必须来自已上传资源，影策会自动发布公网地址）。纯文生视频时不要传图片。"
           }
         ],
         "create": {
@@ -119,6 +133,60 @@
                 "$lower": {
                   "$ref": "request.resolution"
                 }
+              }
+            },
+            "ratio": {
+              "$omitEmpty": {
+                "$ref": "request.aspectRatio"
+              }
+            },
+            "first_frame": {
+              "$omitEmpty": {
+                "$coalesce": [
+                  {
+                    "$first": {
+                      "$map": {
+                        "from": {
+                          "$filter": {
+                            "from": {
+                              "$sortByOrder": {
+                                "$ref": "request.images"
+                              }
+                            },
+                            "as": "media",
+                            "where": {
+                              "$eq": [
+                                {
+                                  "$ref": "media.role"
+                                },
+                                "first_frame"
+                              ]
+                            }
+                          }
+                        },
+                        "as": "media",
+                        "in": {
+                          "$ref": "media.value"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "$first": {
+                      "$map": {
+                        "from": {
+                          "$sortByOrder": {
+                            "$ref": "request.images"
+                          }
+                        },
+                        "as": "media",
+                        "in": {
+                          "$ref": "media.value"
+                        }
+                      }
+                    }
+                  }
+                ]
               }
             }
           }
@@ -146,13 +214,14 @@
           ],
           "resultKind": "video",
           "resultEphemeral": true
-        }
+        },
+        "requiresPublicMediaUrls": true
       }
     ],
     "workflows": [
       {
         "id": "fasth3_0921",
-        "label": "FastH3 文生视频 0921（自建 5090）",
+        "label": "FastH3 0921 文生/首帧生视频（自建 5090）",
         "providerId": "huabu-h3-video",
         "capability": "video",
         "parameters": [
@@ -173,9 +242,10 @@
             "type": "string",
             "mapping": "resolution",
             "values": [
+              "720p",
               "960p"
             ],
-            "description": "16:9 横屏，最终成片 1728×960"
+            "description": "720p 或 960p 档；文生支持 16:9/9:16，首帧图生按首帧比例决定画幅"
           }
         ],
         "defaults": {
