@@ -3,6 +3,21 @@
 > 每次发版追加：tag、commit、改动、验证结果、回滚方式。
 > 规则见项目根目录的 `AGENTS.md`（本仓库外，仅本机）。
 
+## v1.9.4-local.20261230-1（升级：合并上游 v1.9.3 / v1.9.4）
+
+- **基准**：上游 `ddcat-ai/open-ai-canvas` tag `v1.9.4` = `d331eca9e96c9652cefa8d1f2a908f5180bae90e`（2026-12-29）。
+- **上游变更**：从 12-11 基线合并 v1.9.3、v1.9.4（117 个上游提交）；主数据库 schema 126 → 134（v1.9.3 把主迁移 121→133、独立迁移 5→7；v1.9.4 133→134 新增 `user_appearances`）。许可证由 MIT 改为 MITNC-1.1（用户已确认接受）。
+- **保留的二开**：
+  - 电商多图 ZIP 导出修复（同源 GET iframe）：`web/src/pages/ecommerce/export.ts`；同步更新 `web/test/ecommerce-native-download.test.ts` 为断言同源 GET iframe 导航、顺序与慢响应回收（原测试仍断言旧 POST 表单，升级验证时失效）。
+  - H3 视频插件 `huabu-h3-video` 1.2.0（FL2VA + Pika Flex 6 步；`feature/huabu-h3-video` 合入 dev）；README 修正为 FL2VA 现用、Ref2VA 已从 GPU 移除。
+  - 自建发布工作流 `huabu-release.yml`（backend+web 同 tag，linux/amd64）；`.gitignore` 合并上游 yingce-bridge 段与本地敏感文件段。
+  - 继续不启用官方 Host Updater / 在线更新（用户确认）。
+- **验证（本地推送前）**：待回填
+- **验证（构建）**：待回填
+- **验证（测试机）**：待回填
+- **验证（生产机）**：待回填
+- **回滚**：待回填
+
 ## v1.9.2-local.20261214-1（首次自建镜像，基线 = 上游 main）
 
 - **基准**：上游 `ddcat-ai/open-ai-canvas` main = `1d30d601eecaa2645fd9bdd430836d72417353e6`（2026-12-11）。
