@@ -3,6 +3,30 @@
 > 每次发版追加：tag、commit、改动、验证结果、回滚方式。
 > 规则见项目根目录的 `AGENTS.md`（本仓库外，仅本机）。
 
+## v1.9.4-local.20270101-1（功能：妆造参考接入 + 统一「画面参考」抽屉第四页签「妆造」+ 短剧角色造型外观入口）
+
+- **基准**：`feature/wardrobe-reference`（`efb13cda`，基于 `80c330cc`，2026-12-31 深夜～2027-01-01 凌晨）合入 `dev`；只改前端 + 宿主静态站 + 技能包，**后端/迁移/计费/模型未动**。原计划命名 `20261231-5`，跨零点以实际发布日命名。
+- **需求与拍板（老板 2026-12-31 确认）**：妆造间有集成价值；P0 实施；DLC v1 排除；单品描述中的展示方式词不自动改写、预览可编辑；写入默认中文、英文可选。随后确认上线并继续 P1 两项。
+- **功能改动（P0）**：
+  - 新增 `web/src/components/composition/prompt-wardrobe.ts` + `web/test/prompt-wardrobe.test.ts`：「妆造要求：」多行块写入/整块替换/移除/提取（块从标题行到下一个「…要求：」段标题或文末；重复段只留第一段；半角冒号兼容；空文本忽略；不写 lookId）；与构图/表情/画风段并存互不覆盖。另导出 `LOOK_NAME_MAX_LENGTH=60`、`suggestLookName()`：造型名为空时带入妆造名并截断，已填写的名字不覆盖。
+  - `web/src/components/reference/ReferencePickerDialog.tsx`：`ReferenceKind` 加 `wardrobe`；页签「妆造」第 4 位；`VITE_WARDROBE_BASE || /wardrobe/`；处理 `wardrobe:apply`（只接受 `kind:"setting"`，B 模式 `portrait` 不写入）；`variant="appearance"` 时直接写纯造型设定（无前缀），其余入口 `applyWardrobeToPrompt`；撤销 toast 支持妆造；appearance 抽屉提示文案区分。
+  - `web/src/components/canvas/canvas-cloud-agent-composer.tsx`：Agent 输入框增加「妆造参考：{造型名} ×」chip（仅提示词仍含对应块时显示，可单独移除）。
+  - 短剧入口：`cast-looks.tsx` 新建/编辑造型表单外观下「妆造间 · 挑一套造型」；`panels.tsx` 角色本体「外貌描述」与造型「造型外观」旁「妆造间」；`cast-create-dialog.tsx` 新建 character 时「外观与设定描述」旁「妆造间」。三处共用抽屉 `initialKind="wardrobe" variant="appearance"`，选完直接写外观字段；仅 LookForm 传 `onApplied` 做造型名联动（造型名空时带入妆造名）。`drama.css` 小样式。
+  - 静态站「妆造助手」（`docs/妆造间集成调研-20261231/wardrobe-assistant/` → 宿主 `/srv/huabu/wardrobe/`，**不进镜像/公开仓库**）：只含本体 132 主题/1584 单品/336 套/48 妆发；运行产物 3,326,426 B / 1588 文件（data 597,915 B + 1584 缩略图 2,622,954 B + 前端源码）；A 模式「造型设定」逐字拼单品 prompt + 妆发 hair/makeup（中 106–213 字；英文 411–870 字符；无影棚/画幅/尾句）；B 模式「定妆照提示词」完整复刻原 `buildPrompt()` 三画幅×中英（全量 336×3×2=2016/2016 逐字一致；与 8804 原站默认 character 中 293 字、英 1052 字符等一致）；搜索/性别/场景/时代/地域/主题筛选、24/页、卡片缩略拼板、详情可编辑预览、复制、embed=1 + target=prompt|agent|appearance + lang；嵌入只把 `kind:"setting"` 的 `wardrobe:apply`（type/kind/text/lookId/name/themeName/beautyName/lang 8 字段）交给父页，B 模式只复制不发送。
+- **功能改动（P1）**：
+  - P1-1 我的配方导入（静态站 `app.js`/`index.html`/`style.css`，资源版本 `?v=20261231-2`）：支持 8804 原页面导出的 `miorning-wardrobe/1` 单个配方 JSON、对象数组、`{recipes:[...]}`；校验 schema、本体单品与槽位、top 必需、原 validRecipe 连体规则（34 件 covers 上装 + 13 件 compatibleWithFullBody）、beauty（缺省按性别兜底 女 b04/男 b02/通用 b01）；`dlc-` 前缀整条跳过、weapon 不支持；转运行时虚拟 look（`my-`+FNV-1a 8 位 hash，name 取 customName→name→我的搭配 ≤80 字，性别/主题/场景/时代/地域推断，与本体完全相同计已存在）；localStorage 键 `wardrobe-assistant.imported.v1`（读/写失败内存降级提示）；「导入我的搭配」「我的配方 N」、结果条 成功/已存在/跳过+原因（最多 3 类）、卡片徽标、详情来源 + 两步确认删除、无导入空态、清空筛选不删导入；A/B 复用同一算法。
+  - P1-2 造型名联动：见上（LookForm `onApplied`）。
+  - 新包：`docs/妆造间集成调研-20261231/妆造参考技能包.zip`（135,480 B，18 个 md，解压 504,189 B）：`SKILL.md`（name `wardrobe-reference`）+ `references/index.md` + 15 个场景分片（古典幻想 56…科幻机能 8）+ `references/妆发备选.md`（48 条；自动跟随的 24 条 v2b + 旧版 24 条仅手选）；336 套各出现 1 次、中文/EN 设定 336/336 逐字全等、1967 处单品槽位全中、lookId 只在分片出现、无 DLC/图片/IP/URL/密钥；规则：按性别/场景/时代选 1 套、appearance 只写服装+发型+妆容主体、提示词写「妆造要求：」块、一次 1 套、不传单品图、用户已有要求不覆盖、历史/地域注明非考据复原、B 模式仅在用户明确要求时取用；可重建脚本 `build_wardrobe_skill.py`。
+- **本地验证（推送前）**：
+  - 专项：`bun test test/prompt-wardrobe.test.ts test/prompt-style.test.ts test/prompt-expression.test.ts test/prompt-composition.test.ts`：P0 时 37 pass/0 fail；P1-2 后 `prompt-wardrobe.test.ts` 12 pass/0 fail。
+  - 全量：`bun run test` **4228 pass / 0 fail**（647 文件、102472 expect、186.28s，P1-2 改动前；P1-2 仅加 helper 与 3 个用例，由推送前验证复跑全量）。
+  - `bun run typecheck` exit 0；改动文件 eslint 0 错、Prettier 通过；`bun run build` exit 0（`dist/assets/ReferencePickerDialog-C5v-O2Ip.js` 含 `wardrobe:apply` 与 `妆造要求`）。
+  - 静态站：`node verify_data.cjs` 33 项全过（1584 缩略图、1967 引用）；`build_data.cjs` 可重复；子代理 Playwright 走查（筛选/搜索/分页、A 全量 672 条无外壳、B 2016/2016 逐字对照、复制===文本、键盘/弹层/响应式/404 错误态/导入去重/DLC 跳过/持久化/删除、控制台 0 error、外部请求 0）；集成方在 8814 复核 `?embed=1&target=appearance`：336 套、详情主按钮「用这套妆造」、A 可编辑。
+- **推送前验证**：待跑 `bun scripts/verify-before-push.mjs`（本条目在验证前提交则随该次验证）。
+- **测试站部署与实测**：待回填。
+- **生产部署与发布**：待回填。
+- **回滚**：测试机/生产 `.env` 的 `HUABU_WEB_IMAGE` 改回 `docker.io/miaochi/huabu-web:v1.9.4-local.20261231-4` → `cd /srv/huabu && docker compose -f docker-compose.server.yml up -d web`（backend 仍 `v1.9.4-local.20261230-1` 不动）；撤 `/wardrobe/` 路由恢复 Nginx 备份并 reload（测试机/生产备份名待回填）；技能库停用/删除「妆造参考」技能；`/srv/huabu/wardrobe/` 可保留可移除。本次无数据库改动/无迁移。
+
 ## v1.9.4-local.20261231-4（功能：画风参考接入 + 统一「画面参考」抽屉第三页签「画风」）
 
 - **基准**：`feature/style-reference`（`7e955bd7`，基于 `904b45f8`）合入 `dev`（本次提交）；只改前端，**后端/迁移/计费/模型未动**。
