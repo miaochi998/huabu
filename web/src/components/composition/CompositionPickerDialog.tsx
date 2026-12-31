@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Undo2 } from "lucide-react";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { applyCompositionToPrompt, type CompositionSelection } from "./prompt-composition";
@@ -124,15 +125,19 @@ export function CompositionPickerDialog({ open, onClose, prompt, onChange, varia
             >
                 {open ? <iframe ref={iframeRef} className="composition-picker-frame" src={embedSrc} title="构图参考图墙" allow="clipboard-read; clipboard-write" /> : null}
             </AppDrawer>
-            {undoState ? (
-                <div className="composition-apply-toast" role="status" aria-live="polite">
-                    <span className="composition-apply-toast-text">已加入构图：{undoState.name}</span>
-                    <button type="button" className="composition-apply-toast-undo" onClick={undo}>
-                        <Undo2 className="size-3.5" aria-hidden="true" />
-                        撤销
-                    </button>
-                </div>
-            ) : null}
+            {undoState
+                ? createPortal(
+                      // 挂到 body：避免被页面顶部栏或带 transform 的面板容器裁住/挡住；位置与层级对全站一致。
+                      <div className="composition-apply-toast" role="status" aria-live="polite">
+                          <span className="composition-apply-toast-text">已加入构图：{undoState.name}</span>
+                          <button type="button" className="composition-apply-toast-undo" onClick={undo}>
+                              <Undo2 className="size-3.5" aria-hidden="true" />
+                              撤销
+                          </button>
+                      </div>,
+                      document.body,
+                  )
+                : null}
         </>
     );
 }

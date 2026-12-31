@@ -44,8 +44,8 @@
 .composition-apply-toast {
     position: fixed;
     left: 50%;
-    /* 顶部居中：避免压在 Agent 输入框/工作台底部工具栏上 */
-    top: 16px;
+    /* 挂在 body 上的底部居中浮层：避开顶部栏，也不压住右侧 Agent 面板（面板在右侧，提示条居中） */
+    bottom: 28px;
     transform: translateX(-50%);
     z-index: var(--z-max);
     display: flex;

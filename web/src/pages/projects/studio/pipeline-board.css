@@ -617,6 +617,31 @@
 .drama-sheet-shot-form label > span {
     font-weight: 500;
 }
+.drama-sheet-shot-form label > span.drama-sheet-shot-prompt-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+.drama-sheet-inline-composition {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--drama-muted);
+    font-size: var(--fs-label);
+    font-weight: 500;
+    line-height: 1.4;
+    cursor: pointer;
+}
+.drama-sheet-inline-composition:hover {
+    color: var(--foreground);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
 .drama-sheet-shot-quote {
     display: grid;
     gap: 4px;

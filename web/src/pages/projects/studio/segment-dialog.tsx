@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { App, Button, Dropdown, Input, InputNumber, Popover, Select } from "antd";
 import { CachedResourceImage } from "@/components/cached-resource-image";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
-import { AlertTriangle, Box, Brush, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Film, Info, Loader2, MessageCircle, Pencil, Play, Plus, RotateCcw, Trash2, X, PenLine } from "lucide-react";
+import { AlertTriangle, Box, Brush, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Film, Info, LayoutGrid, Loader2, MessageCircle, Pencil, Play, Plus, RotateCcw, Trash2, X, PenLine } from "lucide-react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
+import { CompositionPickerDialog } from "@/components/composition/CompositionPickerDialog";
 import { TRANSITION_LABEL } from "@/lib/drama/storyboard";
 import type { DramaCast, DramaEpisodeDetail, DramaModelChoice, DramaSegment, DramaSegmentReferencePatch, DramaShot, DramaShotPatch, DramaTake, DramaTransition } from "@/services/api/drama";
 import { ReferenceBoard } from "./segment-references";
@@ -673,6 +674,7 @@ export function SegmentPrompt({
     const [saving, setSaving] = useState(false);
     const [saveError, setSaveError] = useState("");
     const [saveVersion, setSaveVersion] = useState(0);
+    const [compositionOpen, setCompositionOpen] = useState(false);
     // 服务端会规范化参考图写法；等值保存也要重新采用服务端正文。
     useEffect(() => setDraft(segment.videoPrompt), [segment.videoPrompt, saveVersion]);
     const busy = segment.promptStatus === "queued" || segment.promptStatus === "running";
@@ -699,6 +701,13 @@ export function SegmentPrompt({
     };
     const savePrompt = (next: string) => saveOverride(next === segment.generated.trim() ? "" : next);
     const reportSaveError = (reason: unknown) => setSaveError(reason instanceof Error ? reason.message : "保存失败，请重试");
+    // 选卡后立即写入并保存本段提示词；用户原文保留，只追加/替换「构图要求：…」段。
+    const applyComposition = (next: string) => {
+        if (editingDisabled) return;
+        setDraft(next);
+        onDraftChange?.(next);
+        void savePrompt(next).catch(reportSaveError);
+    };
     const commit = () => {
         const next = draft.trim();
         if (!dirty || editingDisabled) return;
@@ -737,163 +746,177 @@ export function SegmentPrompt({
             }}
         />
     );
+    const compositionPicker = <CompositionPickerDialog open={compositionOpen} onClose={() => setCompositionOpen(false)} prompt={draft} onChange={applyComposition} variant="prompt" />;
     if (inline)
         return (
-            <section className="drama-sheet-prompt" aria-label="视频提示词">
-                <div className="drama-sheet-editor">{editor}</div>
-                <div className="drama-sheet-prompt-foot">
-                    {promptModel && (
-                        <SegmentPromptRewrite projectId={projectId} episodeId={episodeId} segment={segment} prompt={draft} model={promptModel} disabled={editingDisabled} onApply={savePrompt} inlineReferences={references} onRegenerate={onRegenerate} />
-                    )}
-                    {onOpenModal && (
-                        <button type="button" className="drama-sheet-link" onMouseDown={(e) => e.preventDefault()} onClick={onOpenModal}>
-                            <Pencil size={11} />
-                            弹窗编辑
+            <>
+                <section className="drama-sheet-prompt" aria-label="视频提示词">
+                    <div className="drama-sheet-editor">{editor}</div>
+                    <div className="drama-sheet-prompt-foot">
+                        <button type="button" className="drama-sheet-link" title="构图参考：看图找构图，把构图要求写进本段视频提示词" disabled={editingDisabled} onMouseDown={(e) => e.preventDefault()} onClick={() => setCompositionOpen(true)}>
+                            <LayoutGrid size={11} aria-hidden="true" />
+                            构图参考
                         </button>
+                        {promptModel && (
+                            <SegmentPromptRewrite projectId={projectId} episodeId={episodeId} segment={segment} prompt={draft} model={promptModel} disabled={editingDisabled} onApply={savePrompt} inlineReferences={references} onRegenerate={onRegenerate} />
+                        )}
+                        {onOpenModal && (
+                            <button type="button" className="drama-sheet-link" onMouseDown={(e) => e.preventDefault()} onClick={onOpenModal}>
+                                <Pencil size={11} />
+                                弹窗编辑
+                            </button>
+                        )}
+                        {(saving || dirty) && <small role="status">{saving ? "保存中…" : "编辑中 · 移开保存"}</small>}
+                        {notice && !promptReady(segment) && <small title={segment.promptError}>{notice}</small>}
+                    </div>
+                    {(saveError || overLimit || usage.unknown.length > 0) && (
+                        <small className="drama-sheet-error" role="alert">
+                            {saveError || (overLimit ? `超过提示词上限 ${request.promptMaxChars} 字` : `请核对 ${usage.unknown.join("、")}`)}
+                        </small>
                     )}
-                    {(saving || dirty) && <small role="status">{saving ? "保存中…" : "编辑中 · 移开保存"}</small>}
-                    {notice && !promptReady(segment) && <small title={segment.promptError}>{notice}</small>}
-                </div>
-                {(saveError || overLimit || usage.unknown.length > 0) && (
-                    <small className="drama-sheet-error" role="alert">
-                        {saveError || (overLimit ? `超过提示词上限 ${request.promptMaxChars} 字` : `请核对 ${usage.unknown.join("、")}`)}
-                    </small>
-                )}
-            </section>
+                </section>
+                {compositionPicker}
+            </>
         );
     return (
-        <section className="drama-sdx-section drama-sdx-prompt" aria-label="完整视频提示词" tabIndex={-1}>
-            <div className="drama-sdx-section-head">
-                <strong>完整视频提示词</strong>
-                {segment.custom ? <span className="drama-sdx-chip is-accent">已手动改写</span> : null}
-                <small>{attachmentsOnly ? "用人物、造型或道具名称描述画面，所选图片随段发送。" : "输入 @ 按名称引用资产，双击引用查看原图；资产名称对应当前参考图编号"}</small>
-                {segment.custom && segment.generated ? (
-                    <Button size="small" type="text" icon={<RotateCcw className="size-3.5" />} disabled={editingDisabled} onClick={() => void saveOverride("").catch(reportSaveError)}>
-                        {segment.promptStatus === "review" ? "采用 AI 版本" : "恢复模型版本"}
+        <>
+            <section className="drama-sdx-section drama-sdx-prompt" aria-label="完整视频提示词" tabIndex={-1}>
+                <div className="drama-sdx-section-head">
+                    <strong>完整视频提示词</strong>
+                    {segment.custom ? <span className="drama-sdx-chip is-accent">已手动改写</span> : null}
+                    <small>{attachmentsOnly ? "用人物、造型或道具名称描述画面，所选图片随段发送。" : "输入 @ 按名称引用资产，双击引用查看原图；资产名称对应当前参考图编号"}</small>
+                    {segment.custom && segment.generated ? (
+                        <Button size="small" type="text" icon={<RotateCcw className="size-3.5" />} disabled={editingDisabled} onClick={() => void saveOverride("").catch(reportSaveError)}>
+                            {segment.promptStatus === "review" ? "采用 AI 版本" : "恢复模型版本"}
+                        </Button>
+                    ) : null}
+                </div>
+                <div className="drama-asset-legend" aria-label="资产类型颜色">
+                    {Object.entries(DRAMA_ASSET_KIND_LABEL).map(([kind, label]) => (
+                        <span key={kind} className="drama-asset-kind" data-asset-kind={kind}>
+                            {label}
+                        </span>
+                    ))}
+                    <small>正文可直接修改</small>
+                </div>
+                <Button size="small" type="text" icon={<LayoutGrid className="size-3.5" />} disabled={editingDisabled} onClick={() => setCompositionOpen(true)}>
+                    构图参考
+                </Button>
+                {promptModel ? <SegmentPromptRewrite projectId={projectId} episodeId={episodeId} segment={segment} prompt={draft} model={promptModel} disabled={editingDisabled} onApply={savePrompt} /> : null}
+                {notice && segment.videoPrompt ? <PromptNotice segment={segment} text={notice} /> : null}
+                {segment.promptStatus === "review" ? (
+                    <details className="drama-sdx-prefix">
+                        <summary>查看 AI 新稿</summary>
+                        <pre>{segment.generated}</pre>
+                    </details>
+                ) : null}
+                {segment.promptStatus === "conflict" || segment.promptStatus === "review" || (segment.promptStatus === "stale" && !segment.custom) ? (
+                    <Button size="small" disabled={!draft.trim() || overLimit || usage.unknown.length > 0 || editingDisabled} onClick={() => void saveOverride(draft.trim()).catch(reportSaveError)}>
+                        确认使用当前提示词
                     </Button>
                 ) : null}
-            </div>
-            <div className="drama-asset-legend" aria-label="资产类型颜色">
-                {Object.entries(DRAMA_ASSET_KIND_LABEL).map(([kind, label]) => (
-                    <span key={kind} className="drama-asset-kind" data-asset-kind={kind}>
-                        {label}
-                    </span>
-                ))}
-                <small>正文可直接修改</small>
-            </div>
-            {promptModel ? <SegmentPromptRewrite projectId={projectId} episodeId={episodeId} segment={segment} prompt={draft} model={promptModel} disabled={editingDisabled} onApply={savePrompt} /> : null}
-            {notice && segment.videoPrompt ? <PromptNotice segment={segment} text={notice} /> : null}
-            {segment.promptStatus === "review" ? (
-                <details className="drama-sdx-prefix">
-                    <summary>查看 AI 新稿</summary>
-                    <pre>{segment.generated}</pre>
-                </details>
-            ) : null}
-            {segment.promptStatus === "conflict" || segment.promptStatus === "review" || (segment.promptStatus === "stale" && !segment.custom) ? (
-                <Button size="small" disabled={!draft.trim() || overLimit || usage.unknown.length > 0 || editingDisabled} onClick={() => void saveOverride(draft.trim()).catch(reportSaveError)}>
-                    确认使用当前提示词
-                </Button>
-            ) : null}
-            {request.header ? (
-                <div className="drama-sdx-prefix" aria-label="提交时附上的作品设定、声音和素材说明">
-                    <div className="drama-sdx-prefix-head">
-                        <span>{attachmentsOnly ? "提交时附上作品设定、声音策略及图片说明" : "提交时附上作品设定、声音策略与参考编号"}</span>
-                        <button type="button" className="drama-sdx-link" aria-expanded={showHeader} onClick={() => setShowHeader((value) => !value)}>
-                            {showHeader ? "收起原文" : "查看原文"}
-                        </button>
+                {request.header ? (
+                    <div className="drama-sdx-prefix" aria-label="提交时附上的作品设定、声音和素材说明">
+                        <div className="drama-sdx-prefix-head">
+                            <span>{attachmentsOnly ? "提交时附上作品设定、声音策略及图片说明" : "提交时附上作品设定、声音策略与参考编号"}</span>
+                            <button type="button" className="drama-sdx-link" aria-expanded={showHeader} onClick={() => setShowHeader((value) => !value)}>
+                                {showHeader ? "收起原文" : "查看原文"}
+                            </button>
+                        </div>
+                        <div className="drama-sdx-prefix-refs">
+                            {request.firstFramePending || request.firstFrameResourceId ? <span className="drama-sdx-prefix-ref is-frame">{request.tailFrameAsReference ? "开场参考" : "首帧"} · 上一段正片尾帧</span> : null}
+                            {request.references.map((ref, index) => {
+                                const resourceId = ref.resourceId || castById.get(ref.castId)?.imageResourceId;
+                                const caption = `${attachmentsOnly ? ref.name : `${ref.label}：${ref.name}`} · ${ref.sent ? "随请求发送" : "未附图，按文字设定生成"}`;
+                                const chip = (
+                                    <span
+                                        key={ref.castId || ref.resourceId}
+                                        className={`drama-sdx-prefix-ref drama-asset-reference ${ref.sent ? "" : "is-missing"} ${attachmentsOnly || usage.used.has(index + 1) ? "" : "is-unused"}`}
+                                        data-asset-kind={ref.kind}
+                                        title={resourceId ? undefined : caption}
+                                        tabIndex={resourceId ? 0 : undefined}
+                                        aria-label={caption}
+                                    >
+                                        <span className="drama-sdx-prefix-thumb">{resourceId ? <MediaThumb resourceId={resourceId} alt="" /> : null}</span>
+                                        <b>{DRAMA_ASSET_KIND_LABEL[ref.kind]}</b>
+                                        {attachmentsOnly ? ref.name : references[index].displayLabel}
+                                        <small>{attachmentsOnly ? (ref.sent ? "随请求发送" : "未附图") : ref.label}</small>
+                                    </span>
+                                );
+                                if (!resourceId) return chip;
+                                return (
+                                    <Popover
+                                        key={ref.castId || ref.resourceId}
+                                        trigger={["hover", "focus"]}
+                                        mouseEnterDelay={0.2}
+                                        placement="bottom"
+                                        content={
+                                            <figure className="drama-sdx-prefix-preview">
+                                                <CachedResourceImage storageKey={`resource:${resourceId}`} alt={caption} eager draggable={false} />
+                                                <figcaption>{caption}</figcaption>
+                                            </figure>
+                                        }
+                                    >
+                                        {chip}
+                                    </Popover>
+                                );
+                            })}
+                        </div>
+                        {showHeader ? <pre>{request.header}</pre> : null}
                     </div>
-                    <div className="drama-sdx-prefix-refs">
-                        {request.firstFramePending || request.firstFrameResourceId ? <span className="drama-sdx-prefix-ref is-frame">{request.tailFrameAsReference ? "开场参考" : "首帧"} · 上一段正片尾帧</span> : null}
-                        {request.references.map((ref, index) => {
-                            const resourceId = ref.resourceId || castById.get(ref.castId)?.imageResourceId;
-                            const caption = `${attachmentsOnly ? ref.name : `${ref.label}：${ref.name}`} · ${ref.sent ? "随请求发送" : "未附图，按文字设定生成"}`;
-                            const chip = (
-                                <span
-                                    key={ref.castId || ref.resourceId}
-                                    className={`drama-sdx-prefix-ref drama-asset-reference ${ref.sent ? "" : "is-missing"} ${attachmentsOnly || usage.used.has(index + 1) ? "" : "is-unused"}`}
-                                    data-asset-kind={ref.kind}
-                                    title={resourceId ? undefined : caption}
-                                    tabIndex={resourceId ? 0 : undefined}
-                                    aria-label={caption}
-                                >
-                                    <span className="drama-sdx-prefix-thumb">{resourceId ? <MediaThumb resourceId={resourceId} alt="" /> : null}</span>
-                                    <b>{DRAMA_ASSET_KIND_LABEL[ref.kind]}</b>
-                                    {attachmentsOnly ? ref.name : references[index].displayLabel}
-                                    <small>{attachmentsOnly ? (ref.sent ? "随请求发送" : "未附图") : ref.label}</small>
-                                </span>
-                            );
-                            if (!resourceId) return chip;
-                            return (
-                                <Popover
-                                    key={ref.castId || ref.resourceId}
-                                    trigger={["hover", "focus"]}
-                                    mouseEnterDelay={0.2}
-                                    placement="bottom"
-                                    content={
-                                        <figure className="drama-sdx-prefix-preview">
-                                            <CachedResourceImage storageKey={`resource:${resourceId}`} alt={caption} eager draggable={false} />
-                                            <figcaption>{caption}</figcaption>
-                                        </figure>
-                                    }
-                                >
-                                    {chip}
-                                </Popover>
-                            );
-                        })}
+                ) : null}
+                {!segment.videoPrompt && !draft && !busy ? (
+                    <div className="drama-sd-write">
+                        <span>
+                            {notice}
+                            {segment.promptStatus === "failed" && segment.promptError ? `：${segment.promptError}` : ""}
+                        </span>
+                        <Button size="small" type="primary" icon={<PenLine className="size-3.5" />} loading={writing} onClick={onWrite}>
+                            {segment.promptStatus === "none" ? "让模型撰写" : "重新撰写"}
+                        </Button>
                     </div>
-                    {showHeader ? <pre>{request.header}</pre> : null}
-                </div>
-            ) : null}
-            {!segment.videoPrompt && !draft && !busy ? (
-                <div className="drama-sd-write">
-                    <span>
-                        {notice}
-                        {segment.promptStatus === "failed" && segment.promptError ? `：${segment.promptError}` : ""}
+                ) : null}
+                {segment.videoPrompt || draft || !busy ? (
+                    <div className="drama-sdx-editor" style={{ height: Math.min(PROMPT_EDITOR_MAX, Math.max(PROMPT_EDITOR_MIN, editorHeight + 4)) }}>
+                        {editor}
+                    </div>
+                ) : (
+                    <div className="drama-sd-empty">
+                        <Loader2 className="size-5 animate-spin" aria-hidden />
+                        <span>{notice}</span>
+                        <small>写好后自动显示</small>
+                    </div>
+                )}
+                {usage.unknown.length ? (
+                    <p className="drama-sg-note is-error" role="alert">
+                        {attachmentsOnly
+                            ? `当前协议按附件发送图片，请将正文里的 ${usage.unknown.join("、")} 改为对应的人物、造型或素材名称。`
+                            : `正文里的 ${usage.unknown.join("、")} 不是本段的参考图（本段共 ${request.references.length} 张），生成视频前请改成正确的编号或用 @ 重新插入。`}
+                    </p>
+                ) : !attachmentsOnly && draft && unmentioned.length ? (
+                    <p className="drama-sg-note">正文还没有引用 {unmentioned.map((ref) => `${ref.label}（${ref.name}）`).join("、")}；参考图仍会随请求发送，在正文里写明谁是谁，视频模型才不会认错。</p>
+                ) : null}
+                {overLimit ? (
+                    <p className="drama-sg-note is-error" role="alert">
+                        加上作品设定、声音和素材说明共 {sentChars} 个字符，超过视频模型上限 {request.promptMaxChars} 个字符。
+                        {segment.custom ? "手动改写的版本需要精简后才能生成视频。" : "生成视频时会按上限自动重新撰写，不会截断。"}
+                    </p>
+                ) : null}
+                {saveError ? (
+                    <p className="drama-sg-note is-error" role="alert">
+                        {saveError}
+                    </p>
+                ) : null}
+                <div className="drama-sd-pane-foot">
+                    {saving ? <span role="status">正在保存提示词…</span> : dirty ? <span className="is-dirty">未保存 · 失焦或 ⌘↵ 保存，Esc 放弃</span> : <span>直接修改正文，失焦自动保存</span>}
+                    <span className={overLimit ? "is-over" : undefined} title="包含正文及实际提交的作品设定、声音和素材说明">
+                        提示词 {sentChars}
+                        {request.promptMaxChars ? ` / ${request.promptMaxChars}` : ""} 字
                     </span>
-                    <Button size="small" type="primary" icon={<PenLine className="size-3.5" />} loading={writing} onClick={onWrite}>
-                        {segment.promptStatus === "none" ? "让模型撰写" : "重新撰写"}
-                    </Button>
                 </div>
-            ) : null}
-            {segment.videoPrompt || draft || !busy ? (
-                <div className="drama-sdx-editor" style={{ height: Math.min(PROMPT_EDITOR_MAX, Math.max(PROMPT_EDITOR_MIN, editorHeight + 4)) }}>
-                    {editor}
-                </div>
-            ) : (
-                <div className="drama-sd-empty">
-                    <Loader2 className="size-5 animate-spin" aria-hidden />
-                    <span>{notice}</span>
-                    <small>写好后自动显示</small>
-                </div>
-            )}
-            {usage.unknown.length ? (
-                <p className="drama-sg-note is-error" role="alert">
-                    {attachmentsOnly
-                        ? `当前协议按附件发送图片，请将正文里的 ${usage.unknown.join("、")} 改为对应的人物、造型或素材名称。`
-                        : `正文里的 ${usage.unknown.join("、")} 不是本段的参考图（本段共 ${request.references.length} 张），生成视频前请改成正确的编号或用 @ 重新插入。`}
-                </p>
-            ) : !attachmentsOnly && draft && unmentioned.length ? (
-                <p className="drama-sg-note">正文还没有引用 {unmentioned.map((ref) => `${ref.label}（${ref.name}）`).join("、")}；参考图仍会随请求发送，在正文里写明谁是谁，视频模型才不会认错。</p>
-            ) : null}
-            {overLimit ? (
-                <p className="drama-sg-note is-error" role="alert">
-                    加上作品设定、声音和素材说明共 {sentChars} 个字符，超过视频模型上限 {request.promptMaxChars} 个字符。
-                    {segment.custom ? "手动改写的版本需要精简后才能生成视频。" : "生成视频时会按上限自动重新撰写，不会截断。"}
-                </p>
-            ) : null}
-            {saveError ? (
-                <p className="drama-sg-note is-error" role="alert">
-                    {saveError}
-                </p>
-            ) : null}
-            <div className="drama-sd-pane-foot">
-                {saving ? <span role="status">正在保存提示词…</span> : dirty ? <span className="is-dirty">未保存 · 失焦或 ⌘↵ 保存，Esc 放弃</span> : <span>直接修改正文，失焦自动保存</span>}
-                <span className={overLimit ? "is-over" : undefined} title="包含正文及实际提交的作品设定、声音和素材说明">
-                    提示词 {sentChars}
-                    {request.promptMaxChars ? ` / ${request.promptMaxChars}` : ""} 字
-                </span>
-            </div>
-        </section>
+                {compositionPicker}
+            </section>
+        </>
     );
 }
 

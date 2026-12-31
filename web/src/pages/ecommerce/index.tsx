@@ -1,12 +1,13 @@
 import { createClientUUID } from "@/lib/client-id";
 import { App, Button, Input, Select, type InputRef } from "antd";
-import { AlertCircle, ArrowDownToLine, ArrowUp, ChevronDown, Clapperboard, Image as ImageIcon, LoaderCircle, Minus, Plus, RotateCcw, Save, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowDownToLine, ArrowUp, ChevronDown, Clapperboard, Image as ImageIcon, LayoutGrid, LoaderCircle, Minus, Plus, RotateCcw, Save, Sparkles } from "lucide-react";
 import { HistoryIcon, LightbulbIcon } from "@/components/ui/ecommerce-icons";
 import { WorkspacePage } from "@/components/layout/workspace-page";
 import { toolCoverPosition } from "@/constant/creation-presets";
 import { SegmentedControl } from "@/components/ui/base/segmented-control/segmented-control";
 import { AntTooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
+import { CompositionPickerDialog } from "@/components/composition/CompositionPickerDialog";
 import { promptHasPhrase, togglePromptPhrase } from "@/lib/prompt-phrases";
 import { CreditStar } from "@/components/ui/credit-star";
 import { RollingCreditAmount } from "@/components/rolling-credit-text";
@@ -233,6 +234,9 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
     const [draft, setDraft] = useState<EcommerceDraft>(emptyEcommerceDraft);
     const [composerHiddenRefs, setComposerHiddenRefs] = useState<Set<string>>(new Set());
     const [composerTextOverride, setComposerTextOverride] = useState<string | null>(null);
+    const [composerCompositionOpen, setComposerCompositionOpen] = useState(false);
+    const [planCompositionImageId, setPlanCompositionImageId] = useState<string | null>(null);
+    const [planCompositionOpen, setPlanCompositionOpen] = useState(false);
     const composerHiddenRefsRef = useRef(composerHiddenRefs);
     const composerTextOverrideRef = useRef(composerTextOverride);
     composerHiddenRefsRef.current = composerHiddenRefs;
@@ -2357,7 +2361,22 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                     </header>
                                     <ReferenceScreenSummary screen={image.referenceScreen} />
                                     <label>
-                                        <span>画面描述</span>
+                                        <span className="ecs-review-label-row">
+                                            画面描述
+                                            {!image.taskId ? (
+                                                <button
+                                                    type="button"
+                                                    className="ecs-text-button"
+                                                    onClick={() => {
+                                                        setPlanCompositionImageId(image.id);
+                                                        setPlanCompositionOpen(true);
+                                                    }}
+                                                >
+                                                    <LayoutGrid size={12} aria-hidden="true" />
+                                                    构图参考
+                                                </button>
+                                            ) : null}
+                                        </span>
                                         <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} value={image.prompt} disabled={Boolean(image.taskId)} onChange={(event) => updateImage(image.id, { prompt: event.target.value })} />
                                     </label>
                                     <label>
@@ -2581,24 +2600,30 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                     placeholder={`描述这组${selectedQuickType}：商品、场景、光线与要强调的细节。也可以直接粘贴或拖入商品图。`}
                                 />
                                 <div className="ecs-prompt-meta">
-                                    <div className="commerce-example-wrap">
-                                        <button
-                                            type="button"
-                                            className="ecs-text-button"
-                                            aria-label="填入示例描述"
-                                            onClick={() => {
-                                                const example = "为参考图中的商品设计一套高级电商图，包含商品主视觉、真实使用场景和可见细节。保留产品外观，不添加未经确认的参数或功效。";
-                                                setComposerTextOverride(example);
-                                                update("instruction", example);
-                                            }}
-                                        >
-                                            <LightbulbIcon size={14} />
-                                            示例
-                                        </button>
-                                        <div className="commerce-example-preview" role="note">
-                                            <img src="/commerce/examples/diffuser-white-v1.png" alt="白底商品图案例" />
-                                            <span>示例商品仅供预览；生成时以你的商品图为准。</span>
+                                    <div className="ecs-prompt-meta-tools">
+                                        <div className="commerce-example-wrap">
+                                            <button
+                                                type="button"
+                                                className="ecs-text-button"
+                                                aria-label="填入示例描述"
+                                                onClick={() => {
+                                                    const example = "为参考图中的商品设计一套高级电商图，包含商品主视觉、真实使用场景和可见细节。保留产品外观，不添加未经确认的参数或功效。";
+                                                    setComposerTextOverride(example);
+                                                    update("instruction", example);
+                                                }}
+                                            >
+                                                <LightbulbIcon size={14} />
+                                                示例
+                                            </button>
+                                            <div className="commerce-example-preview" role="note">
+                                                <img src="/commerce/examples/diffuser-white-v1.png" alt="白底商品图案例" />
+                                                <span>示例商品仅供预览；生成时以你的商品图为准。</span>
+                                            </div>
                                         </div>
+                                        <button type="button" className="ecs-text-button" onClick={() => setComposerCompositionOpen(true)}>
+                                            <LayoutGrid size={14} aria-hidden="true" />
+                                            构图参考
+                                        </button>
                                     </div>
                                     <span>Enter 发送 · Shift + Enter 换行</span>
                                 </div>
@@ -2832,6 +2857,16 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                     </Button>
                 </div>
             </AppModal>
+            <CompositionPickerDialog open={composerCompositionOpen} onClose={() => setComposerCompositionOpen(false)} prompt={composerText} onChange={changeComposerInstruction} variant="prompt" />
+            <CompositionPickerDialog
+                open={planCompositionOpen}
+                onClose={() => setPlanCompositionOpen(false)}
+                prompt={plan?.images.find((image) => image.id === planCompositionImageId)?.prompt || ""}
+                onChange={(next) => {
+                    if (planCompositionImageId) updateImage(planCompositionImageId, { prompt: next });
+                }}
+                variant="prompt"
+            />
         </WorkspacePage>
     );
 }

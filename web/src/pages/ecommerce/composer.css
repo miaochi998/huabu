@@ -224,6 +224,12 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-3);
 }
+.ecs-prompt-meta-tools {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+}
 /* 文本框与选择器统一用 filled 变体：无描边、muted 底，聚焦时才出现描边。 */
 .ecs-composer .ant-input.ant-input-filled {
     border-color: transparent;
@@ -1046,6 +1052,18 @@
 .ecs-review .ecommerce-plan-list label > span {
     color: var(--user-ink-muted);
     font-size: var(--fs-caption);
+}
+.ecs-review .ecommerce-plan-list label > span.ecs-review-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-width: 0;
+}
+.ecs-review-label-row .ecs-text-button {
+    height: 22px;
+    padding: 0 var(--space-1);
+    font-size: var(--fs-label);
 }
 .ecs-material-modal .commerce-material-close {
     display: none;

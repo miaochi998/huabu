@@ -3,6 +3,25 @@
 > 每次发版追加：tag、commit、改动、验证结果、回滚方式。
 > 规则见项目根目录的 `AGENTS.md`（本仓库外，仅本机）。
 
+## v1.9.4-local.20261231-2（功能：构图参考 P1 接入短剧制作与电商 Agent；撤销提示条修正）
+
+- **基准**：`feature/composition-p1` 合入 `dev`（本次提交，基于 `594af1b0`）；只改前端，**后端/迁移/计费/模型未动**；此 tag 为准备上生产的完整版本（含 P0）。
+- **改动**：
+  - 撤销提示条：`CompositionPickerDialog` 的「已加入构图…撤销」改用 `createPortal(document.body)` 挂到 body 底部居中（`bottom: 28px`），避免在电商 Agent/工作台被顶部栏遮挡或被带 transform 的 Agent 面板裁住；`composition-picker.css` 同步。P0 各入口与 P1 共用。
+  - 短剧制作：
+    - `web/src/pages/projects/studio/pipeline-board.tsx` + `pipeline-board.css`：分镜编辑弹窗「起幅画面」标签右侧新增「构图参考」小按钮（`aria-label="起幅画面构图参考"`），打开共享抽屉；回填 `draft.imagePrompt`（点保存才写入分镜）。
+    - `web/src/pages/projects/studio/segment-dialog.tsx`：`SegmentPrompt` 在「AI 撰写/重新撰写」旁新增「构图参考」按钮（片场内联卡片与段落详情弹窗两处均显示）；选卡后写入 `draft` 并调用既有 `savePrompt` 立即保存（与 AI 撰写应用同一保存路径），撤销同理恢复并保存；`editingDisabled` 时按钮禁用。
+  - 电商 Agent（`web/src/pages/ecommerce/index.tsx`、`composer.css`）：
+    - 方案审阅：每张图「画面描述」标题右侧新增「构图参考」小按钮（仅 `!image.taskId` 可编辑时显示；已生成/已提交的图不显示），回填 `updateImage(image.id, { prompt })`。
+    - 主输入框：构图参考按钮放在「示例」旁（`ecs-prompt-meta-tools`），回填 `changeComposerInstruction(...)`，与手打描述同一状态通路。
+- **验证（本地）**：`bun run typecheck` 通过；`bun test test/prompt-composition.test.ts` 9/9；`bun run build` 通过；改动文件 prettier/eslint 通过（`segment-dialog.tsx`、`ecommerce/index.tsx` 因包裹 Fragment 重排缩进）。
+- **验证（构建）**：本机 `docker buildx build --platform linux/amd64 -f Dockerfile -t miaochi/huabu-web:v1.9.4-local.20261231-2 --load .` 成功（第二次为通知条 portal 修复后重建同一 tag）；`docker save | ssh docker load` 到测试机，`.env` 备份 `.env.bak.pre-composition-20261231-2` 后 `HUABU_WEB_IMAGE` 改为 -2，重建 web；backend 仍为 `v1.9.4-local.20261230-1`。
+- **验证（测试站）**：
+  - 短剧（临时项目 `13d5869def6c64e1e67305b4fb4de702`：API 建最小项目 + 一镜一段，并在 DB 将测试分段 `prompt_status` 置 `prompts/ready` 后验证；完成后已 API DELETE，`/api/dramas` 回到 0）：片场段落的提示词「构图参考」→ 选 C011 → textarea 与 API `videoPrompt` 立即写入「构图要求：唯一主体的视觉中心位于画面正中央…」并保存（custom=true），点撤销后 textarea 与 API 均恢复空；分镜编辑弹窗「起幅画面」选 C276 → 写入 → 点「保存」→ API `imagePrompt` = 「构图要求：中央小亮块被周围暗区包围，主体在亮块中；外围不增加同强度的亮点。」；段落详情弹窗（非内联 `SegmentPrompt`）在提示词就绪时按钮可用，选 C001 → 写入并保存 `videoPrompt` = 原版 core，custom=true。均 0 报错。
+  - 电商 Agent（测试站新建临时草稿：上传测试商品图 → 跳过选方向 → 「确认并策划」（只出方案，未生成图片；临时项目 `517b938e4b5fc8604fda3dcb4f61289d`，status=awaiting_confirmation，测完已删 DB 行，`ecommerce_projects` 回到 3 条）：每图「画面描述」旁出现「构图参考」→ 选 C276 追加（原文保留、块数 1）→ 再选 C011 替换（C276 消失、块数 1）→ 点撤销回到 C276 版本；主输入框「构图参考」选 C011 追加 → 撤销恢复原文；均 0 报错。
+  - P0 回归（portal 修复后）：图片工作台选 C011 追加 → 底部居中 toast `[601,925,239,48]` → 撤销恢复原文；小影 Agent 输入框选 C001 → 写入 + chip → toast `[578,925,285,48]` → 撤销清空。均通过。
+- **回滚**：测试机 `.env` 的 `HUABU_WEB_IMAGE` 改回 `v1.9.4-local.20261231-1`（仅 P0）或 `v1.9.4-local.20261230-1`（旧版）后 `docker compose up -d web`；Nginx 与技能回滚同 v1.9.4-local.20261231-1 条目。
+
 ## v1.9.4-local.20261231-1（功能：构图参考接入影策各创作入口 + 小影技能）
 
 - **基准**：上游 `v1.9.4`（`d331eca9e96c9652cefa8d1f2a908f5180bae90e`）+ 本地二开 `6cc60140`；功能分支 `feature/composition-helper` 合入 `dev`（本次提交）。只改前端，**后端未改、未迁移、未动计费与模型**。

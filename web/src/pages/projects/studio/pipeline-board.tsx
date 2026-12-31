@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { App, Button, Dropdown, Input, InputNumber, Select } from "antd";
-import { AlertCircle, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Expand, Film, Library, ListFilter, Loader2, Pencil, Play, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Expand, Film, LayoutGrid, Library, ListFilter, Loader2, Pencil, Play, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { AppModal } from "@/components/ui/product/app-modal";
+import { CompositionPickerDialog } from "@/components/composition/CompositionPickerDialog";
 import { dramaKeys } from "@/lib/drama/drama-query-keys";
 import { dramaTextModelFor } from "@/lib/drama/model-choice";
 import { TRANSITION_LABEL } from "@/lib/drama/storyboard";
@@ -151,6 +152,7 @@ function ShotFields({ shot, onSave, busy, onDone }: { shot: DramaShot; onSave: A
         transition: (shot.transition || "cut") as DramaTransition,
     });
     const [error, setError] = useState("");
+    const [compositionOpen, setCompositionOpen] = useState(false);
     return (
         <form
             className="drama-sheet-shot-form"
@@ -222,7 +224,13 @@ function ShotFields({ shot, onSave, busy, onDone }: { shot: DramaShot; onSave: A
                 <Input.TextArea autoSize={{ minRows: 2, maxRows: 6 }} value={draft.action} onChange={(e) => edit({ ...draft, action: e.target.value })} />
             </label>
             <label>
-                <span>起幅画面</span>
+                <span className="drama-sheet-shot-prompt-head">
+                    起幅画面
+                    <button type="button" className="drama-sheet-inline-composition" aria-label="起幅画面构图参考" onClick={() => setCompositionOpen(true)}>
+                        <LayoutGrid size={12} aria-hidden="true" />
+                        构图参考
+                    </button>
+                </span>
                 <Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }} placeholder="可选：描述该镜头起幅画面" value={draft.imagePrompt} onChange={(e) => edit({ ...draft, imagePrompt: e.target.value })} />
             </label>
             {shot.sourceQuote && (
@@ -242,6 +250,7 @@ function ShotFields({ shot, onSave, busy, onDone }: { shot: DramaShot; onSave: A
                     保存
                 </Button>
             </div>
+            <CompositionPickerDialog open={compositionOpen} onClose={() => setCompositionOpen(false)} prompt={draft.imagePrompt} onChange={(next) => edit((current) => ({ ...current, imagePrompt: next }))} variant="prompt" />
         </form>
     );
 }
