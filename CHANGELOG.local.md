@@ -3,6 +3,23 @@
 > 每次发版追加：tag、commit、改动、验证结果、回滚方式。
 > 规则见项目根目录的 `AGENTS.md`（本仓库外，仅本机）。
 
+## v1.9.4-local.20261231-4（功能：画风参考接入 + 统一「画面参考」抽屉第三页签「画风」）
+
+- **基准**：`feature/style-reference`（`7e955bd7`，基于 `904b45f8`）合入 `dev`（本次提交）；只改前端，**后端/迁移/计费/模型未动**。
+- **功能改动（按老板 2026-12-31 拍板的 11 条）**：
+  - 新增 `web/src/components/composition/prompt-style.ts` + `web/test/prompt-style.test.ts`：画风写入独立单行块「**画风要求：`{core}`**」（2400 条 `core` 均无换行）；整段替换、重复段只留一段、`：`/`:` 兼容、末尾空两行追加、空 `core` 忽略、不写卡号；与「构图要求：」「表情要求：…」三段并存、互不覆盖；新增 10 项单测（与原构图/表情单测共 28 项全过）。
+  - `web/src/components/reference/ReferencePickerDialog.tsx`：`REFERENCE_LIBRARIES` 增加 `{ kind:"style", label:"画风", title:"画风参考" }`（页签顺序 构图 / 表情 / 画风）；`ReferenceKind`、`readLastKind`、`baseFor`（`VITE_STYLE_BASE || /style/`）、`referenceEmbedUrl`（style 带 `mode`）、消息校验增加 `style:apply { core, cardId, name, family, familyId, familyName, group, variant }` → `applyStyleToPrompt` → `onApplied({kind:"style"})`；撤销 toast 文案按三 kind 区分（已加入画风：卡名 撤销），8 秒。
+  - `web/src/components/canvas/canvas-cloud-agent-composer.tsx`：`referenceApplied` 增加 `style`；`activeStyle` 仅当提示词仍含 `画风要求：{core}` 时显示 chip「画风参考：卡名 ×」，独立移除只删画风段；发送时 Agent 同时带着构图/表情/画风要求。
+  - `web/src/pages/workbench/workbench-composer.tsx`：灵感组「看图找参考 ›」条件与 `onOpenReference` 类型扩展到 `style`（点图片「风格」组的「看图找参考 ›」直达画风页签）。`workbench-presets.ts`：`WORKBENCH_INSPIRATIONS.video` 新增「风格」组 6 短语（极简高级感 / 清新日系 / 奢华质感 / 科技未来感 / 国潮配色 / 温暖生活感）+ 直达画风入口；图片「风格」组原 6 短语保留。
+  - 其余现有入口（视频工作台「参考」、自由画布节点提示词面板、创作首页、短剧起幅画面 + 段落提示词、电商每图 + 主输入框）均共用同一 `ReferencePickerDialog`，自动获得「画风」页签，无需逐入口改代码。
+  - 新增「画风助手 · 简版」静态页（`docs/Collect items/画风卡简版/`，宿主机 `/srv/huabu/style/`，**不进镜像**）：合并最新版 2400 卡（pack0 主站、pack1–3 DLC1–3、pack4 主站、pack5 DLC5；校验 2400 唯一、每包 400、每族 8、每大类 80、core 2400 唯一无换行；`cards.json` 2.4MB，**不导出 `fullPrompt`/`caseDescription`**）；纯图墙每页 48 张（缩略图优先、详情才载原图）；搜索支持原版口径 + 同义词别名（国风=232、动漫=240、蒸汽波=104、高级感=173、手绘风=288、3D=136 等）；轻筛选：30 大类 / 4 象限 / 6 资源包 / 15 题材 / 3 示例主体（标「仅示例」）；详情：大图、卡名/英文名/族/变体/示例主体、同族 8 变体一键切换、核心画风原文只读、复制（实测剪贴板 === `core`）、`usage`/`caution`、技法来源、F057 雨夜向提示；主按钮嵌入时「加入提示词」/「让 Agent 按此画风」→ `style:apply`；不展示 `fullPrompt`/`caseDescription`，不做抽卡/收藏/夜间/一键载入 DLC。
+  - 新包：`docs/画风卡集成调研-20261231/画风参考技能包.zip`（99KB，32 个文件）：`SKILL.md` + `references/index.md`（常见意图→大类、30 大类→文件+300 族+选型关键词）+ 30 个大类文件（每类 80 张，共 2400 条 `core` 逐字、校验 0 缺失/0 重复、无 `fullPrompt`/`caseDescription`/示例锚定词）；技能规则：只取 1 张主卡的 `core` 逐字写「画风要求：{core}」，一条画面 1 主卡，禁示例主体/场景/1536×1024/红围巾，F057 例外提示，与构图/表情段并存；技能名「画风参考 · 2400 张画风提示词」，测试/生产技能库各安装一次，其他账号在技能库加入一次。
+- **本地验证**：`bun run typecheck` 通过；`bun test test/prompt-style.test.ts test/prompt-composition.test.ts test/prompt-expression.test.ts` 28 pass / 0 fail；`bun run build` 通过（dist 产物 `ReferencePickerDialog-D45UMPVV.js` 含 `style:apply` 与 `画风要求`）；本地 `python3 -m http.server 8811` 走查画风简版页（2400 张、首屏 48、水彩 120、别名、大类 80、加载更多 96、详情字段、复制 === core、同族变体切换、F057 提示、0 个 ≥400 请求、0 报错）。
+- **推送前验证**：待跑 `bun scripts/verify-before-push.mjs` 后回填。
+- **测试站部署与实测**：待 `/style/`（约 204MB）+ Nginx `/style/` + 技能安装 + web 镜像切换后回填。
+- **生产部署与发布**：待备份 → `/style/` + 技能 + web 镜像 → 烟测 → GitHub Actions/Docker Hub 回填。
+- **回滚**：两机 `.env` 的 `HUABU_WEB_IMAGE` 改回上一 tag（测试站/生产当前 `v1.9.4-local.20261231-3`）→ `docker compose -f docker-compose.server.yml up -d web`；撤 `/style/` 路由恢复 Nginx 备份并 reload（测试 `yingce-origin.conf.bak.pre-style-20261231`、生产 `huabu-origin.conf.bak.pre-style-20261231`）；技能库停用/删除「画风参考」技能；`/srv/huabu/style/` 可保留可删；本次未改数据库结构/无迁移/无计费与模型改动。
+
 ## v1.9.4-local.20261231-3（功能：表情参考接入 + 构图/表情合并为统一「画面参考」抽屉）
 
 - **基准**：`feature/reference-center`（`2b1bcc4d`，基于 `c370c95a`）合入 `dev`（本次提交）；只改前端，**后端/迁移/计费/模型未动**。
