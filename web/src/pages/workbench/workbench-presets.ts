@@ -62,6 +62,7 @@ export const WORKBENCH_INSPIRATIONS: Record<WorkbenchKind, InspirationGroup[]> =
         { key: "light", label: "光影", phrases: ["柔和棚拍光", "光线缓慢扫过商品表面", "自然窗光", "侧逆光勾边"] },
         { key: "mood", label: "氛围", phrases: ["高级质感", "清新自然", "温暖居家", "科技感", "节日喜庆"] },
         { key: "expression", label: "表情", phrases: ["浅浅微笑", "忍泪", "强颜欢笑", "惊讶", "嫌弃", "暴怒"] },
+        { key: "style", label: "风格", phrases: ["极简高级感", "清新日系", "奢华质感", "科技未来感", "国潮配色", "温暖生活感"] },
     ],
 };
 

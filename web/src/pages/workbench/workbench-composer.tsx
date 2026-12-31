@@ -378,7 +378,7 @@ export function PromptSection({
     onTogglePhrase: (phrase: string) => void;
     onClear: () => void;
     /** 打开统一「画面参考」抽屉（构图 / 表情）；kind 不传时沿用上次使用的页签（首次构图） */
-    onOpenReference?: (kind?: "composition" | "expression") => void;
+    onOpenReference?: (kind?: "composition" | "expression" | "style") => void;
 }) {
     const [group, setGroup] = useState(inspirations[0]?.key || "");
     const activeGroup = inspirations.find((item) => item.key === group) || inspirations[0];
@@ -441,8 +441,8 @@ export function PromptSection({
                                 </button>
                             );
                         })}
-                        {(activeGroup.key === "composition" || activeGroup.key === "expression") && onOpenReference ? (
-                            <button type="button" className="wb-chip is-soft wb-chip-link" onClick={() => onOpenReference(activeGroup.key as "composition" | "expression")}>
+                        {(activeGroup.key === "composition" || activeGroup.key === "expression" || activeGroup.key === "style") && onOpenReference ? (
+                            <button type="button" className="wb-chip is-soft wb-chip-link" onClick={() => onOpenReference(activeGroup.key as "composition" | "expression" | "style")}>
                                 <LayoutGrid />
                                 看图找参考 ›
                             </button>

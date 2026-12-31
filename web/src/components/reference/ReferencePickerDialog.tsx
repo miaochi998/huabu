@@ -4,40 +4,44 @@ import { Undo2 } from "lucide-react";
 import { AppDrawer } from "@/components/ui/product/app-drawer";
 import { applyCompositionToPrompt } from "@/components/composition/prompt-composition";
 import { applyExpressionToPrompt } from "@/components/composition/prompt-expression";
+import { applyStyleToPrompt } from "@/components/composition/prompt-style";
 import "./reference-picker.css";
 
 /**
- * 统一「画面参考」抽屉：内嵌同源独立参考图墙（/composition/、/expression/），
+ * 统一「画面参考」抽屉：内嵌同源独立参考图墙（/composition/、/expression/、/style/），
  * 用页签切换参考库；以后新增参考项目（配色、光线、材质…）只需在这里加一个 tab + 独立静态页。
  *
  * 选卡后由 iframe 通过 postMessage 回传原版文本，本组件负责：
  *  - 校验 event.origin / contentWindow 与消息类型；
- *  - 写入当前提示词（「构图要求：…」或「表情要求：…」段，互不覆盖）；
+ *  - 写入当前提示词（「构图要求：…」「表情要求：…」「画风要求：…」段，互不覆盖）；
  *  - toast 撤销（挂 body 底部居中，避免被顶栏/面板容器遮挡）。
  *
  * 协议：
  *  - 构图：{ type: "composition:apply", core, cardId, name, mode }
  *  - 表情：{ type: "expression:apply", text, cardId, name, mode, lang, strength }
+ *  - 画风：{ type: "style:apply", core, cardId, name, family, familyId, familyName, group, variant }
  */
 
-export type ReferenceKind = "composition" | "expression";
+export type ReferenceKind = "composition" | "expression" | "style";
 export type ReferenceVariant = "prompt" | "agent";
 
-export type ReferenceApplied = { kind: "composition"; cardId: string; name: string; core: string } | { kind: "expression"; cardId: string; name: string; text: string };
+export type ReferenceApplied = { kind: "composition"; cardId: string; name: string; core: string } | { kind: "expression"; cardId: string; name: string; text: string } | { kind: "style"; cardId: string; name: string; core: string };
 
 export const REFERENCE_LIBRARIES: Array<{ kind: ReferenceKind; label: string; title: string }> = [
     { kind: "composition", label: "构图", title: "构图参考" },
     { kind: "expression", label: "表情", title: "表情参考" },
+    { kind: "style", label: "画风", title: "画风参考" },
 ];
 
 const LAST_KIND_KEY = "huabu.reference-picker.lastKind";
 const DEFAULT_COMPOSITION_BASE = "/composition/";
 const DEFAULT_EXPRESSION_BASE = "/expression/";
+const DEFAULT_STYLE_BASE = "/style/";
 
 function readLastKind(): ReferenceKind {
     try {
         const value = window.localStorage.getItem(LAST_KIND_KEY);
-        return value === "expression" || value === "composition" ? value : "composition";
+        return value === "expression" || value === "composition" || value === "style" ? value : "composition";
     } catch {
         return "composition";
     }
@@ -56,8 +60,12 @@ function baseFor(kind: ReferenceKind) {
         const configured = (import.meta.env.VITE_COMPOSITION_BASE as string | undefined)?.trim();
         return configured || DEFAULT_COMPOSITION_BASE;
     }
-    const configured = (import.meta.env.VITE_EXPRESSION_BASE as string | undefined)?.trim();
-    return configured || DEFAULT_EXPRESSION_BASE;
+    if (kind === "expression") {
+        const configured = (import.meta.env.VITE_EXPRESSION_BASE as string | undefined)?.trim();
+        return configured || DEFAULT_EXPRESSION_BASE;
+    }
+    const configured = (import.meta.env.VITE_STYLE_BASE as string | undefined)?.trim();
+    return configured || DEFAULT_STYLE_BASE;
 }
 
 export type ReferenceEmbedOptions = {
@@ -73,6 +81,9 @@ export function referenceEmbedUrl(kind: ReferenceKind, { variant, mode = "image"
     if (kind === "expression") {
         url.searchParams.set("mode", mode === "video" ? "video" : "image");
         url.searchParams.set("lang", "zh");
+    }
+    if (kind === "style") {
+        url.searchParams.set("mode", mode === "video" ? "video" : "image");
     }
     return url.toString();
 }
@@ -168,6 +179,18 @@ export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant
                 const name = displayName || "表情参考";
                 onAppliedRef.current?.({ kind: "expression", cardId, name, text });
                 setUndoState({ previousPrompt, name, kind: "expression" });
+            } else if (data.type === "style:apply") {
+                const core = typeof data.core === "string" ? data.core.trim() : "";
+                if (!core) return;
+                const next = applyStyleToPrompt(previousPrompt, core);
+                if (next === previousPrompt) {
+                    onCloseRef.current();
+                    return;
+                }
+                onChangeRef.current(next);
+                const name = displayName || "画风参考";
+                onAppliedRef.current?.({ kind: "style", cardId, name, core });
+                setUndoState({ previousPrompt, name, kind: "style" });
             } else {
                 return;
             }
@@ -228,7 +251,7 @@ export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant
                       // 挂到 body：避免被页面顶部栏或带 transform 的面板容器裁住/挡住；位置与层级对全站一致。
                       <div className="reference-apply-toast" role="status" aria-live="polite">
                           <span className="reference-apply-toast-text">
-                              已加入{undoState.kind === "composition" ? "构图" : "表情"}：{undoState.name}
+                              已加入{undoState.kind === "composition" ? "构图" : undoState.kind === "expression" ? "表情" : "画风"}：{undoState.name}
                           </span>
                           <button type="button" className="reference-apply-toast-undo" onClick={undo}>
                               <Undo2 className="size-3.5" aria-hidden="true" />

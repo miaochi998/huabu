@@ -46,6 +46,7 @@ import { VoiceRecordingButton } from "@/components/conversation/voice-recording-
 import { ReferencePickerDialog, type ReferenceApplied } from "@/components/reference/ReferencePickerDialog";
 import { removeCompositionFromPrompt } from "@/components/composition/prompt-composition";
 import { removeExpressionFromPrompt } from "@/components/composition/prompt-expression";
+import { removeStyleFromPrompt } from "@/components/composition/prompt-style";
 
 export const MIN_AGENT_PROMPT_HEIGHT = 60;
 
@@ -308,10 +309,12 @@ export function AgentChatComposer({
     const [referenceApplied, setReferenceApplied] = useState<{
         composition?: { name: string; core: string };
         expression?: { name: string; text: string };
+        style?: { name: string; core: string };
     }>({});
     // 仅当输入框里仍保留对应参考写入的段时才显示 chip；用户手动删改或撤销后自动隐藏。
     const activeComposition = referenceApplied.composition && prompt.includes(`构图要求：${referenceApplied.composition.core}`) ? referenceApplied.composition : null;
     const activeExpression = referenceApplied.expression && prompt.includes(`表情要求：${referenceApplied.expression.text}`) ? referenceApplied.expression : null;
+    const activeStyle = referenceApplied.style && prompt.includes(`画风要求：${referenceApplied.style.core}`) ? referenceApplied.style : null;
     const removeComposition = () => {
         setReferenceApplied((current) => ({ ...current, composition: undefined }));
         onPromptChange(removeCompositionFromPrompt(prompt));
@@ -320,8 +323,16 @@ export function AgentChatComposer({
         setReferenceApplied((current) => ({ ...current, expression: undefined }));
         onPromptChange(removeExpressionFromPrompt(prompt));
     };
+    const removeStyle = () => {
+        setReferenceApplied((current) => ({ ...current, style: undefined }));
+        onPromptChange(removeStyleFromPrompt(prompt));
+    };
     const handleReferenceApplied = (selection: ReferenceApplied) => {
-        setReferenceApplied((current) => (selection.kind === "composition" ? { ...current, composition: { name: selection.name, core: selection.core } } : { ...current, expression: { name: selection.name, text: selection.text } }));
+        setReferenceApplied((current) => {
+            if (selection.kind === "composition") return { ...current, composition: { name: selection.name, core: selection.core } };
+            if (selection.kind === "expression") return { ...current, expression: { name: selection.name, text: selection.text } };
+            return { ...current, style: { name: selection.name, core: selection.core } };
+        });
     };
     const promptResizeRef = useRef<{ startY: number; startHeight: number } | null>(null);
     const manualPromptHeightRef = useRef<number | null>(null);
@@ -586,6 +597,21 @@ export function AgentChatComposer({
                                 }
                             >
                                 表情参考：{activeExpression.name}
+                            </AgentContextChip>
+                        </div>
+                    ) : null}
+                    {activeStyle ? (
+                        <div className="agent-composer-canvas-selection">
+                            <AgentContextChip
+                                icon={<Palette className="size-3.5 shrink-0" aria-hidden="true" />}
+                                title="发送时会带着这条画风要求，让 Agent 按此画风写分镜 / 首尾帧 / 提示词"
+                                actions={
+                                    <button type="button" className="agent-context-chip-action" aria-label="移除画风参考" onClick={removeStyle}>
+                                        <X className="size-3" aria-hidden="true" />
+                                    </button>
+                                }
+                            >
+                                画风参考：{activeStyle.name}
                             </AgentContextChip>
                         </div>
                     ) : null}
