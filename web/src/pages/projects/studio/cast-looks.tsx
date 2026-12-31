@@ -5,6 +5,8 @@ import { AlertCircle, Check, Pencil, Plus, Shirt, Trash2, X, Play, Upload, Libra
 
 import { addDramaCastLook, deleteDramaCastLook, updateDramaCastLook, regenerateDramaCast, setDramaCastImage, updateDramaCast, type DramaCast, type DramaCastImageStyle } from "@/services/api/drama";
 import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
+import { suggestLookName } from "@/components/composition/prompt-wardrobe";
+import { ReferencePickerDialog } from "@/components/reference/ReferencePickerDialog";
 import { CastImageFields, type CastImageFieldsValue } from "./cast-image-fields";
 import { uploadResourceFile } from "@/services/api/resources";
 import { CastLibraryPicker } from "./cast-library-picker";
@@ -33,11 +35,17 @@ function LookForm({ projectId, initial, submitting, onCancel, onSubmit }: { proj
     });
     const [from, setFrom] = useState<number | null>(initial?.lookFromChapter || null);
     const [to, setTo] = useState<number | null>(initial?.lookToChapter || null);
+    const [wardrobeOpen, setWardrobeOpen] = useState(false);
     const valid = name.trim() && appearance.trim();
     return (
         <div className="drama-look-form">
             <Input value={name} maxLength={60} placeholder="造型名，如 外门弟子、霸道总裁" aria-label="造型名" onChange={(event) => setName(event.target.value)} />
             <Input.TextArea value={appearance} maxLength={1000} autoSize={{ minRows: 2, maxRows: 5 }} placeholder="这套造型的服装、发型与妆容；五官脸型沿用角色本体" aria-label="造型外观" onChange={(event) => setAppearance(event.target.value)} />
+            <div className="drama-look-form-wardrobe">
+                <Button size="small" icon={<Shirt className="size-3.5" />} onClick={() => setWardrobeOpen(true)}>
+                    妆造间 · 挑一套造型
+                </Button>
+            </div>
             <CastImageFields projectId={projectId} castId={initial?.id} appearance={appearance} value={imageFields} disabled={submitting} onChange={(patch) => setImageFields((current) => ({ ...current, ...patch }))} />
             <small>以角色本体图保持人物一致。确认只保存设定，点击“生成造型图”才调用模型。</small>
             <div className="drama-look-form-range">
@@ -62,6 +70,18 @@ function LookForm({ projectId, initial, submitting, onCancel, onSubmit }: { proj
                     确认保存
                 </Button>
             </div>
+            <ReferencePickerDialog
+                open={wardrobeOpen}
+                onClose={() => setWardrobeOpen(false)}
+                prompt={appearance}
+                onChange={setAppearance}
+                variant="appearance"
+                initialKind="wardrobe"
+                onApplied={(selection) => {
+                    // 选定妆造后：造型名还空着就带入妆造名（如「黑色晚宴 · 女士」）；已填写的名字不覆盖。
+                    if (selection.kind === "wardrobe") setName((current) => suggestLookName(current, selection.name));
+                }}
+            />
         </div>
     );
 }

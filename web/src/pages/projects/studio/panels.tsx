@@ -7,6 +7,7 @@ import { AppModal } from "@/components/ui/product/app-modal";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { SettingsRow } from "@/components/ui/product/settings-row";
 import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
+import { ReferencePickerDialog } from "@/components/reference/ReferencePickerDialog";
 import { dramaChoiceKey, dramaResolutionAfterModelChange, dramaVideoRatioIssue, dramaVideoResolutionIssue } from "@/lib/drama/model-choice";
 import { formatVideoResolutionLabel } from "@/lib/video-generation-options";
 import { dramaKeys } from "@/lib/drama/drama-query-keys";
@@ -392,6 +393,7 @@ function CastEditor({
 }) {
     const { message, modal } = App.useApp();
     const [previewing, setPreviewing] = useState(false);
+    const [wardrobeOpen, setWardrobeOpen] = useState(false);
     const [name, setName] = useState(cast.lookName || cast.name);
     const [category, setCategory] = useState(cast.category || "");
     const [aliases, setAliases] = useState(parseList(cast.aliasesJson));
@@ -575,7 +577,17 @@ function CastEditor({
                             <Select mode="tags" className="w-full" value={aliases} onChange={setAliases} tokenSeparators={[",", "，", "、"]} placeholder="输入后回车" open={false} suffixIcon={null} aria-label="别名与称呼" />
                         </Field>
                     ) : null}
-                    <Field label={APPEARANCE_LABEL[cast.kind]} hint="用于参考图与剧情段视频提示词">
+                    <Field
+                        label={APPEARANCE_LABEL[cast.kind]}
+                        hint="用于参考图与剧情段视频提示词"
+                        action={
+                            isCharacter || isLook ? (
+                                <Button size="small" type="text" icon={<Shirt className="size-3.5" />} onClick={() => setWardrobeOpen(true)}>
+                                    妆造间
+                                </Button>
+                            ) : undefined
+                        }
+                    >
                         <Input.TextArea value={appearance} maxLength={1000} disabled={busy} autoSize={{ minRows: 3, maxRows: 8 }} onChange={(event) => setAppearance(event.target.value)} aria-label={APPEARANCE_LABEL[cast.kind]} />
                     </Field>
                     <CastImageFields projectId={projectId} castId={cast.id} appearance={appearance} value={imageFields} disabled={busy} onChange={(patch) => setImageFields((current) => ({ ...current, ...patch }))} />
@@ -644,18 +656,20 @@ function CastEditor({
                 </div>
             </footer>
             {previewing && cast.imageResourceId ? <CanvasImagePreview storageKey={`resource:${cast.imageResourceId}`} alt={`${cast.lookName || cast.name} · ${kindLabel}参考图`} onClose={() => setPreviewing(false)} /> : null}
+            <ReferencePickerDialog open={wardrobeOpen} onClose={() => setWardrobeOpen(false)} prompt={appearance} onChange={setAppearance} variant="appearance" initialKind="wardrobe" />
         </div>
     );
 }
 
 const APPEARANCE_LABEL: Record<DramaCastKind, string> = { character: "外貌描述", prop: "外形描述", scene: "环境描述" };
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+function Field({ label, hint, action, children }: { label: string; hint?: string; action?: ReactNode; children: ReactNode }) {
     return (
         <div className="drama-field">
             <div className="drama-field-label">
                 <span>{label}</span>
                 {hint ? <small>{hint}</small> : null}
+                {action ? <span className="drama-field-action">{action}</span> : null}
             </div>
             {children}
         </div>

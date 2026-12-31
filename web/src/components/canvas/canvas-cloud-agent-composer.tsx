@@ -22,6 +22,7 @@ import {
     Plus,
     Shapes,
     Share2,
+    Shirt,
     ShoppingBag,
     Smile,
     Square,
@@ -47,6 +48,7 @@ import { ReferencePickerDialog, type ReferenceApplied } from "@/components/refer
 import { removeCompositionFromPrompt } from "@/components/composition/prompt-composition";
 import { removeExpressionFromPrompt } from "@/components/composition/prompt-expression";
 import { removeStyleFromPrompt } from "@/components/composition/prompt-style";
+import { removeWardrobeFromPrompt } from "@/components/composition/prompt-wardrobe";
 
 export const MIN_AGENT_PROMPT_HEIGHT = 60;
 
@@ -310,11 +312,13 @@ export function AgentChatComposer({
         composition?: { name: string; core: string };
         expression?: { name: string; text: string };
         style?: { name: string; core: string };
+        wardrobe?: { name: string; text: string };
     }>({});
     // 仅当输入框里仍保留对应参考写入的段时才显示 chip；用户手动删改或撤销后自动隐藏。
     const activeComposition = referenceApplied.composition && prompt.includes(`构图要求：${referenceApplied.composition.core}`) ? referenceApplied.composition : null;
     const activeExpression = referenceApplied.expression && prompt.includes(`表情要求：${referenceApplied.expression.text}`) ? referenceApplied.expression : null;
     const activeStyle = referenceApplied.style && prompt.includes(`画风要求：${referenceApplied.style.core}`) ? referenceApplied.style : null;
+    const activeWardrobe = referenceApplied.wardrobe && prompt.includes(`妆造要求：${referenceApplied.wardrobe.text}`) ? referenceApplied.wardrobe : null;
     const removeComposition = () => {
         setReferenceApplied((current) => ({ ...current, composition: undefined }));
         onPromptChange(removeCompositionFromPrompt(prompt));
@@ -327,11 +331,16 @@ export function AgentChatComposer({
         setReferenceApplied((current) => ({ ...current, style: undefined }));
         onPromptChange(removeStyleFromPrompt(prompt));
     };
+    const removeWardrobe = () => {
+        setReferenceApplied((current) => ({ ...current, wardrobe: undefined }));
+        onPromptChange(removeWardrobeFromPrompt(prompt));
+    };
     const handleReferenceApplied = (selection: ReferenceApplied) => {
         setReferenceApplied((current) => {
             if (selection.kind === "composition") return { ...current, composition: { name: selection.name, core: selection.core } };
             if (selection.kind === "expression") return { ...current, expression: { name: selection.name, text: selection.text } };
-            return { ...current, style: { name: selection.name, core: selection.core } };
+            if (selection.kind === "style") return { ...current, style: { name: selection.name, core: selection.core } };
+            return { ...current, wardrobe: { name: selection.name, text: selection.text } };
         });
     };
     const promptResizeRef = useRef<{ startY: number; startHeight: number } | null>(null);
@@ -615,6 +624,21 @@ export function AgentChatComposer({
                             </AgentContextChip>
                         </div>
                     ) : null}
+                    {activeWardrobe ? (
+                        <div className="agent-composer-canvas-selection">
+                            <AgentContextChip
+                                icon={<Shirt className="size-3.5 shrink-0" aria-hidden="true" />}
+                                title="发送时会带着这套妆造要求，让 Agent 按此造型写角色外观 / 分镜 / 首尾帧 / 提示词"
+                                actions={
+                                    <button type="button" className="agent-context-chip-action" aria-label="移除妆造参考" onClick={removeWardrobe}>
+                                        <X className="size-3" aria-hidden="true" />
+                                    </button>
+                                }
+                            >
+                                妆造参考：{activeWardrobe.name}
+                            </AgentContextChip>
+                        </div>
+                    ) : null}
                     {attachments.length ? (
                         <div className="agent-attachments thin-scrollbar" role="list" aria-label={`附件 ${attachments.length} 个`}>
                             {attachments.map((item, index) => {
@@ -764,7 +788,15 @@ export function AgentChatComposer({
                                 </>
                             ) : null}
                             {left}
-                            <button type="button" className="agent-composer-add" disabled={disabled} aria-label="画面参考" aria-haspopup="dialog" title="画面参考：看图找构图或表情，把要求加进给 Agent 的指令" onClick={() => setReferenceOpen(true)}>
+                            <button
+                                type="button"
+                                className="agent-composer-add"
+                                disabled={disabled}
+                                aria-label="画面参考"
+                                aria-haspopup="dialog"
+                                title="画面参考：看图找构图、表情、画风或妆造，把要求加进给 Agent 的指令"
+                                onClick={() => setReferenceOpen(true)}
+                            >
                                 <LayoutGrid className="size-4" aria-hidden="true" />
                             </button>
                             <VoiceRecordingButton className="!h-7 !w-7 !min-w-7" disabled={disabled} onTranscribed={(text) => handlePromptChange(prompt.trim() ? `${prompt} ${text}` : text)} />
