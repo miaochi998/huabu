@@ -22,6 +22,7 @@ import {
     History,
     Image as ImageIcon,
     ImagePlus,
+    LayoutGrid,
     LoaderCircle,
     Maximize2,
     MessageSquareText,
@@ -37,6 +38,7 @@ import {
 } from "lucide-react";
 
 import { WorkingGlow } from "@/components/ai/working-indicator";
+import { CompositionPickerDialog } from "@/components/composition/CompositionPickerDialog";
 import { CanvasResourceMentionTextarea, type CanvasResourceMentionTextareaActions } from "@/components/canvas/canvas-resource-mention-textarea";
 import { VoiceRecordingButton } from "@/components/conversation/voice-recording-button";
 import { SpotlightSurface } from "@/components/ui/aceternity/spotlight-surface";
@@ -247,6 +249,7 @@ export function CreationComposer(props: ComposerProps) {
     const [previewStorageKey, setPreviewStorageKey] = useState<string | undefined>(undefined);
     const [previewType, setPreviewType] = useState<"image" | "video">("image");
     const [promptOptimizerOpen, setPromptOptimizerOpen] = useState(false);
+    const [compositionOpen, setCompositionOpen] = useState(false);
     const [promptHeight, setPromptHeight] = useState(CREATION_PROMPT_MIN_HEIGHT);
     const [referenceFilter, setReferenceFilter] = useState<CreationReferenceFilter>("all");
     const [canDragReferences, setCanDragReferences] = useState(false);
@@ -669,6 +672,14 @@ export function CreationComposer(props: ComposerProps) {
                             </button>
                         </Tooltip>
                     ) : null}
+                    {props.mode === "image" || props.mode === "video" ? (
+                        <Tooltip title="构图参考：看图找构图，把构图要求加进提示词">
+                            <button type="button" className="creation-chat-control" onClick={() => setCompositionOpen(true)} aria-label="构图参考" aria-haspopup="dialog">
+                                <LayoutGrid aria-hidden="true" />
+                                <span>构图</span>
+                            </button>
+                        </Tooltip>
+                    ) : null}
                     <CreationModelPicker config={props.config} value={props.model} onChange={props.onModelChange} mode={props.mode} requirements={props.modelRequirements} />
                     {props.mode === "video" ? (
                         <VideoSettingsMenu profile={props.videoProfile} ratio={props.ratio} onRatioChange={props.setRatio} videoQuality={props.videoQuality} onVideoQualityChange={props.setVideoQuality} />
@@ -760,26 +771,38 @@ export function CreationComposer(props: ComposerProps) {
         </div>
     );
 
-    if (!promptOptimizerOpen) return composer;
+    const compositionPicker = <CompositionPickerDialog open={compositionOpen} onClose={() => setCompositionOpen(false)} prompt={props.prompt} onChange={props.setPrompt} variant="prompt" />;
+
+    if (!promptOptimizerOpen) {
+        return (
+            <>
+                {composer}
+                {compositionPicker}
+            </>
+        );
+    }
 
     return (
-        <Suspense fallback={composer}>
-            <CanvasPromptOptimizerDrawer
-                open={promptOptimizerOpen}
-                prompt={props.prompt}
-                generationMode={props.mode === "video" ? "video" : "image"}
-                targetModel={modelOptionName(props.model) || props.model}
-                targetProtocol={priceChannel.modelCosts?.find((item) => item.model === modelOptionName(props.model))?.protocol || priceChannel.interfaceType}
-                config={props.config}
-                optimizerModel={props.config.textModel}
-                references={optimizerReferences}
-                provider={props.promptOptimizerProvider}
-                onClose={() => setPromptOptimizerOpen(false)}
-                onApply={props.setPrompt}
-            >
-                {composer}
-            </CanvasPromptOptimizerDrawer>
-        </Suspense>
+        <>
+            <Suspense fallback={composer}>
+                <CanvasPromptOptimizerDrawer
+                    open={promptOptimizerOpen}
+                    prompt={props.prompt}
+                    generationMode={props.mode === "video" ? "video" : "image"}
+                    targetModel={modelOptionName(props.model) || props.model}
+                    targetProtocol={priceChannel.modelCosts?.find((item) => item.model === modelOptionName(props.model))?.protocol || priceChannel.interfaceType}
+                    config={props.config}
+                    optimizerModel={props.config.textModel}
+                    references={optimizerReferences}
+                    provider={props.promptOptimizerProvider}
+                    onClose={() => setPromptOptimizerOpen(false)}
+                    onApply={props.setPrompt}
+                >
+                    {composer}
+                </CanvasPromptOptimizerDrawer>
+            </Suspense>
+            {compositionPicker}
+        </>
     );
 }
 

@@ -365,6 +365,7 @@ export function PromptSection({
     onChoosePreset,
     onTogglePhrase,
     onClear,
+    onOpenComposition,
 }: {
     kind: WorkbenchKind;
     tool: WorkbenchTool | null;
@@ -376,6 +377,8 @@ export function PromptSection({
     onChoosePreset: (preset: WorkbenchPromptPreset) => void;
     onTogglePhrase: (phrase: string) => void;
     onClear: () => void;
+    /** 打开「构图参考」抽屉：看图墙挑一张卡，把原版构图要求写进当前提示词 */
+    onOpenComposition?: () => void;
 }) {
     const [group, setGroup] = useState(inspirations[0]?.key || "");
     const activeGroup = inspirations.find((item) => item.key === group) || inspirations[0];
@@ -384,11 +387,20 @@ export function PromptSection({
             title="画面描述"
             hint={kind === "image" ? "写清商品、场景、光线和需要保留的细节" : "写清主体动作、运镜、节奏和结尾画面"}
             aside={
-                prompt ? (
-                    <Button size="small" type="text" className="wb-text-action" onClick={onClear}>
-                        清空
-                    </Button>
-                ) : null
+                <span className="wb-prompt-actions">
+                    {onOpenComposition ? (
+                        <Tooltip title="构图参考：看图找构图，把构图要求加进画面描述（只管画面怎么摆，不含运镜与时长）">
+                            <Button size="small" type="text" className="wb-text-action" icon={<LayoutGrid />} onClick={onOpenComposition}>
+                                构图参考
+                            </Button>
+                        </Tooltip>
+                    ) : null}
+                    {prompt ? (
+                        <Button size="small" type="text" className="wb-text-action" onClick={onClear}>
+                            清空
+                        </Button>
+                    ) : null}
+                </span>
             }
         >
             {tool?.presets.length ? (
@@ -429,6 +441,12 @@ export function PromptSection({
                                 </button>
                             );
                         })}
+                        {activeGroup.key === "composition" && onOpenComposition ? (
+                            <button type="button" className="wb-chip is-soft wb-chip-link" onClick={onOpenComposition}>
+                                <LayoutGrid />
+                                看图找构图 ›
+                            </button>
+                        ) : null}
                     </div>
                 </div>
             ) : null}

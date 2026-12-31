@@ -3,6 +3,30 @@
 > 每次发版追加：tag、commit、改动、验证结果、回滚方式。
 > 规则见项目根目录的 `AGENTS.md`（本仓库外，仅本机）。
 
+## v1.9.4-local.20261231-1（功能：构图参考接入影策各创作入口 + 小影技能）
+
+- **基准**：上游 `v1.9.4`（`d331eca9e96c9652cefa8d1f2a908f5180bae90e`）+ 本地二开 `6cc60140`；功能分支 `feature/composition-helper` 合入 `dev`（本次提交）。只改前端，**后端未改、未迁移、未动计费与模型**。
+- **功能改动**：
+  - 新增共享抽屉组件 `web/src/components/composition/CompositionPickerDialog.tsx` + `prompt-composition.ts` + `composition-picker.css`：同源 iframe 嵌入独立构图图墙（`/composition/?embed=1&target=agent|prompt`），接收 `postMessage({type:"composition:apply", core, cardId, name, mode})`；写入规则：保留用户原文，已有「构图要求：…」段整段替换、否则末尾空行追加；不写卡号；8 秒撤销提示；示范图不进入参考图/生成流程。
+  - **Agent 助手「小影」**（`canvas-cloud-agent-composer.tsx`，全站共用：自由画布、创作首页 Agent 模式、短剧制作台小影）：工具栏新增「构图参考」按钮；选卡后把 `构图要求：{当前用途文本}` 写进给 Agent 的指令，并在输入框上下文行显示可移除 chip「构图参考：卡名 ×」。
+  - **图片/视频工作台**（`PromptSection` + `image-workbench-page.tsx`）：标题旁「构图参考」按钮；图片页「构图」标签末尾新增「看图找构图 ›」；回填 `prompt`，同时覆盖 `/toolbox/image` 与 `/toolbox/video`。
+  - **自由画布节点提示词面板**（`canvas-node-prompt-panel.tsx`）：图片/视频节点头部「润色」旁新增「构图」按钮，回填节点提示词。
+  - **创作首页**（`creation-workspace.tsx`）：图片/视频模式底部「优化」旁新增「构图」按钮，回填输入框。
+  - 单测 `web/test/prompt-composition.test.ts`（9 项：追加、替换、半角冒号、去重、空 core、移除恢复、重复选卡稳定）。
+- **配套（不进镜像）**：
+  - 构图卡简版页面（`docs/Collect items/构图卡简版/`）新增 `?embed=1&target=agent|prompt` 嵌入模式：隐藏页头/引导/页脚，详情主按钮为「加入提示词」或「让 Agent 按此构图」，通过 `postMessage` 回传当前用途文本并关闭；独立访问保持原样。资源引用加 `?v=20261231-embed`。
+  - 测试站宿主静态目录 `/srv/huabu/composition/`（39MB、663 文件）+ Nginx `location ^~ /composition/`；升级影策镜像不影响该目录。
+  - 「构图参考」技能包（`docs/构图卡集成调研-20261231/构图参考技能包.zip`：`SKILL.md` + 330 张卡的原版 `core` 检索文件）上传测试站技能库，公开、标签创意设计；管理员技能库中 `agentMode=auto`。不改源码、随升级保留。
+- **验证（本地）**：`bun run typecheck` 通过；`bun test test/prompt-composition.test.ts` 9/9 通过；`bun run build` 通过；改动文件 eslint 0 error、prettier 通过（3 个既有页面文件只重排本次包裹的 JSX 缩进）。
+- **验证（构建）**：本机 `docker buildx build --platform linux/amd64 -f Dockerfile -t miaochi/huabu-web:v1.9.4-local.20261231-1 --load .` 成功（仅 web 镜像，约 2–3 分钟）；`docker save | gzip | ssh docker load` 到测试机。**未推送 GitHub、未推 Docker Hub、未发版到生产**。
+- **验证（测试站）**：`.env` 备份 `.env.bak.pre-composition-20261231` 后仅把 `HUABU_WEB_IMAGE` 改为新 tag → `docker compose up -d web`，web 健康；backend 仍为 `v1.9.4-local.20261230-1`。Playwright 实测（临时管理员会话，用后已删）：
+  - 小影输入框：按钮 → 抽屉 330 张 → 选 C001 → 输入框出现原版 `构图要求：主体置于左下三分交点…`；chip 显示「构图参考：左下三分·向内看」；chip × 移除后恢复空；再选卡出现「已加入构图…撤销」，撤销恢复。
+  - 图片工作台：原描述保留；追加后「构图要求」块仅 1 处；再选 C011 替换成功（C001 消失）；撤销回到上一版；「构图」标签有「看图找构图 ›」；视频工作台同按钮可开抽屉。
+  - 创作首页：图片/视频模式出现「构图」按钮；追加、撤销恢复原文。
+  - 自由画布节点面板：选中图片节点后头部出现「构图」按钮；点击开抽屉 330 张；Esc 关闭不修改提示词。
+  - 技能自动使用：小影对「请用构图参考技能写一条 9:16 图片提示词」的请求，run `agc7ef0b3a099a137b148230ed4d4a1e86` 记录证实读取了 `SKILL.md` 与 `references/composition-cards.json`，选用 C276 中央亮岛，答案含 `构图要求：中央小亮块被周围暗区包围，主体在亮块中；外围不增加同强度的亮点。`（与卡片 `core` 逐字一致），并注明卡号+名称+分类/情绪；21 秒完成、未生成图片。控制台 0 报错。
+- **回滚**：测试站把 `/srv/huabu/.env` 的 `HUABU_WEB_IMAGE` 改回 `docker.io/miaochi/huabu-web:v1.9.4-local.20261230-1` → `cd /srv/huabu && docker compose -f docker-compose.server.yml up -d web`。若要撤掉构图静态站路由：恢复 `/etc/nginx/sites-available/yingce-origin.conf.bak.pre-composition-20261231` → `nginx -t && systemctl reload nginx`；`/srv/huabu/composition/` 可保留可移除。技能可在技能库停用/删除。生产未变。
+
 ## v1.9.4-local.20261230-1（升级：合并上游 v1.9.3 / v1.9.4）
 
 - **基准**：上游 `ddcat-ai/open-ai-canvas` tag `v1.9.4` = `d331eca9e96c9652cefa8d1f2a908f5180bae90e`（2026-12-29）。

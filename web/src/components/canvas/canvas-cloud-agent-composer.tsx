@@ -14,6 +14,7 @@ import {
     FileText,
     FolderOpen,
     ImagePlus,
+    LayoutGrid,
     Layers3,
     ListPlus,
     LoaderCircle,
@@ -41,6 +42,8 @@ import { CanvasResourceMentionTextarea } from "./canvas-resource-mention-textare
 import { CanvasImagePreview } from "./canvas-image-preview";
 import { agentAttachmentReferences, type CloudAgentChatAttachment } from "./canvas-cloud-agent-attachments";
 import { VoiceRecordingButton } from "@/components/conversation/voice-recording-button";
+import { CompositionPickerDialog } from "@/components/composition/CompositionPickerDialog";
+import { removeCompositionFromPrompt, type CompositionSelection } from "@/components/composition/prompt-composition";
 
 export const MIN_AGENT_PROMPT_HEIGHT = 60;
 
@@ -299,6 +302,14 @@ export function AgentChatComposer({
     const [slashIndex, setSlashIndex] = useState(0);
     const [previewAttachment, setPreviewAttachment] = useState<CloudAgentChatAttachment | null>(null);
     const [promptHeight, setPromptHeight] = useState(MIN_AGENT_PROMPT_HEIGHT);
+    const [compositionOpen, setCompositionOpen] = useState(false);
+    const [compositionSelection, setCompositionSelection] = useState<CompositionSelection | null>(null);
+    // 仅当输入框里仍保留这张卡写入的「构图要求」段时才显示 chip；用户手动删改或撤销后自动隐藏。
+    const activeComposition = compositionSelection && prompt.includes(`构图要求：${compositionSelection.core}`) ? compositionSelection : null;
+    const removeComposition = () => {
+        setCompositionSelection(null);
+        onPromptChange(removeCompositionFromPrompt(prompt));
+    };
     const promptResizeRef = useRef<{ startY: number; startHeight: number } | null>(null);
     const manualPromptHeightRef = useRef<number | null>(null);
     const availableSlashSkills = slashSkills ?? [];
@@ -535,6 +546,21 @@ export function AgentChatComposer({
                         </div>
                     ) : null}
                     {contextBar ? <div className="agent-composer-context">{contextBar}</div> : null}
+                    {activeComposition ? (
+                        <div className="agent-composer-canvas-selection">
+                            <AgentContextChip
+                                icon={<LayoutGrid className="size-3.5 shrink-0" aria-hidden="true" />}
+                                title="发送时会带着这条构图要求，让 Agent 按此构图写分镜 / 首尾帧 / 提示词"
+                                actions={
+                                    <button type="button" className="agent-context-chip-action" aria-label="移除构图参考" onClick={removeComposition}>
+                                        <X className="size-3" aria-hidden="true" />
+                                    </button>
+                                }
+                            >
+                                构图参考：{activeComposition.name}
+                            </AgentContextChip>
+                        </div>
+                    ) : null}
                     {attachments.length ? (
                         <div className="agent-attachments thin-scrollbar" role="list" aria-label={`附件 ${attachments.length} 个`}>
                             {attachments.map((item, index) => {
@@ -684,6 +710,9 @@ export function AgentChatComposer({
                                 </>
                             ) : null}
                             {left}
+                            <button type="button" className="agent-composer-add" disabled={disabled} aria-label="构图参考" aria-haspopup="dialog" title="构图参考：看图找构图，把构图要求加进给 Agent 的指令" onClick={() => setCompositionOpen(true)}>
+                                <LayoutGrid className="size-4" aria-hidden="true" />
+                            </button>
                             <VoiceRecordingButton className="!h-7 !w-7 !min-w-7" disabled={disabled} onTranscribed={(text) => handlePromptChange(prompt.trim() ? `${prompt} ${text}` : text)} />
                         </div>
                         <div className="agent-composer-submit flex items-center gap-2">
@@ -743,6 +772,7 @@ export function AgentChatComposer({
                 </div>
             </div>
             {previewAttachment ? <AgentImagePreview attachment={previewAttachment} onClose={() => setPreviewAttachment(null)} /> : null}
+            <CompositionPickerDialog open={compositionOpen} onClose={() => setCompositionOpen(false)} prompt={prompt} onChange={onPromptChange} onApplied={setCompositionSelection} variant="agent" />
         </div>
     );
 }
