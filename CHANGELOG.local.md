@@ -3,6 +3,34 @@
 > 每次发版追加：tag、commit、改动、验证结果、回滚方式。
 > 规则见项目根目录的 `AGENTS.md`（本仓库外，仅本机）。
 
+## v1.9.4-local.20261231-3（功能：表情参考接入 + 构图/表情合并为统一「画面参考」抽屉）
+
+- **基准**：`feature/reference-center`（`2b1bcc4d`，基于 `c370c95a`）合入 `dev`（本次提交）；只改前端，**后端/迁移/计费/模型未动**。
+- **功能改动（统一参考入口，按老板拍板：合并，以后新增参考项目只加页签）**：
+  - 新增 `web/src/components/reference/ReferencePickerDialog.tsx` + `reference-picker.css`：**一个「画面参考」抽屉**，抽屉头部页签「构图 / 表情」；`REFERENCE_LIBRARIES` 数组即未来参考项目的扩展点（每加一项 = 一项配置 + 一个独立静态页）；记住上次使用的页签（localStorage `huabu.reference-picker.lastKind`，首次构图）；通用按钮默认沿用上次，灵感标签/指定入口用 `initialKind` 直达对应页签；iframe 按页签加载 `/composition/` 或 `/expression/`；校验 origin/contentWindow 与消息类型；写入后关闭抽屉并显示 body 底部居中的撤销 toast（8 秒）；删除旧 `CompositionPickerDialog.tsx` / `composition-picker.css`。
+  - 新增 `web/src/components/composition/prompt-expression.ts` + `web/test/prompt-expression.test.ts`：表情写入为独立多行块「表情要求：…」（按标题行起、到下一个「…要求：」段标题或末尾；整块替换、不重复叠加、保留用户原文与「构图要求：」段；无卡号；移除只删表情块）。`prompt-composition.ts` 不变（单行块）。
+  - **所有入口改为统一的「参考」按钮**（不再有单独的「构图参考」按钮）：小影 Agent 输入框（工具栏按钮 `aria-label="画面参考"`；chip 仍分「构图参考：卡名 ×」「表情参考：卡名 ×」独立显示/移除；`onApplied` 分 kind 处理）；图片/视频工作台 `PromptSection`（标题旁「参考」按钮；灵感标签里的入口统一为「看图找参考 ›」，点构图组/表情组分别直达对应页签）；自由画布节点提示词面板（图片/视频节点头部「参考」）；创作首页图片/视频模式（底部「参考」）；短剧 `ShotFields`「起幅画面」与 `SegmentPrompt`（内联+段落详情弹窗，段落默认 `mode=video`）；电商 Agent 每图「画面描述」与主输入框（`mode=image`）。各入口把 `mode` 传给参考抽屉，表情页据此预选单帧/视频，用户仍可在页内切换。
+  - **图片/视频工作台新增「表情」灵感标签组**（image 6 短语：浅浅微笑/露齿笑/强颜欢笑/委屈忍泪/惊讶/嫌弃；video 6 短语：浅浅微笑/忍泪/强颜欢笑/惊讶/嫌弃/暴怒），短语点击仍走既有短语开关；标签末尾「看图找参考 ›」直达表情页签。
+- **配套（不进 app 仓库 / 不进镜像）**：
+  - 新增「表情助手 · 简版」静态站：`docs/Collect items/表情台简版/`（`index.html / app.js / style.css / data/cards.json / data/atlas.css / build_data.cjs / assets -> 原版图集`）。由原版 1152 条数据生成（原文 `actions`/`promptEn`/`dynamic`/`use`/`avoid` 不改写），纯图墙（每页 48、加载更多）+ 搜索（原版 13 组 aliases + 8 个快捷词 + tags/AU/en/actions 等）+ 轻筛选（6 情绪家族、3 尺度）+ 详情（大图 sprite、同组变体、适用/别演过了、AU）+ **中/EN × 单帧/视频 × 力度 1–5**（默认=卡面 intensity；输出与原版 `makePrompt`+`expressionOnly` 逐字一致）+ 复制/「加入提示词」/「让 Agent 按此表情」postMessage `expression:apply`；含 `?embed=1&target=prompt|agent&mode=image|video&lang=zh|en` 嵌入模式。**图集 CSS 变量用相对页面根的 `assets/...`（不能用 `../assets`，自定义属性在页面上解析，曾导致 404）**；`data/atlas.css?v=20261231-2`。
+  - 「表情参考 · 1152 张表演动作」技能包：`docs/表情台集成调研-20261231/表情参考技能包.zip`（约 82KB；`SKILL.md` + `references/index.md` + 6 个 `family-*.md`（中）+ 6 个 `en-*.md`（英））；按 6 个情绪家族分层读取（单文件中 1.2–3.9 万字，英文按需才读）；规则：逐字用原版 actions/promptEn + 力度文案（+ 视频动作过程与稳定句）、不改写、不带人物外观/画幅/机位/场景/光/风格、use/avoid/tags/AU/卡号不进提示词、用户已有表情要求优先、与构图要求互不覆盖、交稿注明卡号+卡名。生成脚本 `docs/表情台集成调研-20261231/build_expression_skill.py`。
+- **验证（本地）**：`bun test test/prompt-expression.test.ts test/prompt-composition.test.ts` 18/18；`bun run typecheck` 通过；`bun run build` 通过；改动文件 prettier/eslint 通过。
+- **验证（构建）**：本机 `docker buildx build --platform linux/amd64 -f Dockerfile -t miaochi/huabu-web:v1.9.4-local.20261231-3 --load .` 成功。
+- **验证（测试站，`v1.9.4-local.20261231-3` + `/expression/` 静态站 + 技能已装）**：
+  - 表情简版：1152 条、每页 48+加载更多；搜「忍住别哭」= e017 受伤 / e019 泪眼 / e020 忍泪；「被认可的开心」找到同组 4 档；e017 中/EN × 单帧/视频 × 力度 2/4 输出与原版逐字一致；图集请求 0 个 404；`/expression/`、`cards.json`、`atlas.css`、webp 全 200。
+  - 统一参考抽屉（小影 Agent）：按钮 `画面参考` → 页签「构图/表情」；表情页 `iframesrc=/expression/?embed=1&target=agent&mode=image&lang=zh`；选 e017 并切视频+力度 4 → 写入 `表情要求：…动作幅度：明显、强烈但不变形。…动作过程：…`；chip「表情参考：受伤」；toast「已加入表情：受伤 撤销」；撤销清空；再测：先构图 C001 后表情 e017 → 两段并存（各 1 块）、chip 两个；移除表情 chip 只删表情段，构图段保留；再移除构图 chip 清空；页签记忆（再次打开为上次选定页签）正常；0 报错。
+  - 图片工作台：aside 按钮为「参考」「清空」；灵感标签「背景/光线/构图/表情/风格」；构图组末尾「看图找参考 ›」直达构图页签（src `/composition/...`）；表情组 6 短语 + 「看图找参考 ›」直达表情页签（mode=image）；选 e017 追加（原文保留、表情块 1、无动作过程）；通用「参考」沿用上次页签；切构图选 C001 后两段并存各 1 块；撤销回表情-only；全部 0 报错。
+  - 视频工作台：aside「参考」；灵感标签「运镜/节奏/光影/氛围/表情」；表情组入口 src `mode=video`；选 e017 → 自动带 `动作过程：听见话语…` 与停留收回句。
+  - 创作首页：图片模式按钮 `aria-label="画面参考"`；src `target=prompt&mode=image`；选 e017 保留原文、写入表情要求；撤销恢复原文；草稿已清空。
+  - 自由画布节点面板：选中图片节点→头部 `aria-label="画面参考"` 按钮（文本「参考」）→ 抽屉打开（页签正常）→ Esc 关闭且节点提示词未变。
+  - 短剧（临时项目 `39ce26996dcd068c13b15f3182a2c908`，测完 API 已删，`/api/dramas` 回到 0）：起幅画面弹窗 `aria-label="起幅画面参考"` → 表情页签（src mode=image）→ e017 写入无动作过程 → 点保存 → API `imagePrompt` = 「表情要求：眉头内侧轻抬并向中间靠拢，嘴角小幅下沉，双唇闭住。\n\n动作幅度：克制、低幅度。」；片场内联段落「参考」→ 表情页签（src mode=video）→ e017 → textarea 与 API `videoPrompt` 立即保存（含表情要求/动作幅度/动作过程/停留收回，custom=true, ready）→ 撤销后 textarea 与 API 都为空；再选构图 C011 → API 存构图要求；再选表情 e019（泪眼）→ API 同时存在构图要求与表情要求（各 1 块，video 有动作过程，动作原文为 e019 原版「内眉轻抬，下眼睑略收紧，眼眶湿润，双唇微抿。」+ 力度自然 + 动作过程）；段落详情弹窗内「参考」按钮存在（1 个）。注：临时夹具无模型配置，保存分镜导致段提示词进入既有自动重写队列（queued）使按钮短暂置灰，DB 将测试分段重置为 ready 后继续验证（非本次功能问题）。
+  - 电商 Agent（临时项目 `f71faf00243b969aedc611d651afeca9`，仅策划未生成图片，测完删 DB 行，`ecommerce_projects` 回到 3 条）：每图画面描述「参考」按钮 → 表情 e017 追加（原文保留、块 1、无动作过程）→ 再选构图 C011 → 两段并存各 1 块 → 撤销回表情-only；主输入框「参考」按钮 → 表情 e017 追加 → 撤销恢复原文；0 报错。
+  - **表情技能自动使用**：小影在测试站收到“请用表情参考技能，为这一镜写一条中文视频提示词（只回复文字，不创建/修改节点、不生成图片视频）…”；run `ag9cbc44b9851e252c6ee394a9c9c3c632`（completed，`canvas_id=Ox1KgkztPE8o56w_SFLMT`，**cloud_agent_canvas_mutations = 0**）：消息记录确认读取 `expression-reference`（SKILL.md）与 `family-sad.md`（seq 138/141 等，共 6 条提及），12 秒回复用了 **e020 忍泪**（悲伤脆弱·自然表情·默认强度 3/5；备选 x0091 忍着鼻酸·克制），写出「表情要求：内眉抬起并收拢，下眼睑紧，双唇相压，下巴向上顶起。\n\n动作幅度：自然、清晰可读。\n\n动作过程：眼眶发紧 → 双唇压住并抬下巴 → 慢慢吸气保持不哭。动作出现后短暂停留，再自然收回；保持呼吸与面部结构稳定。」——与 `e020.actions`、`e020.dynamic` 及默认 intensity 3 对应幅度逐字一致，含视频过程句。该次为测试站自由画布 1 的 Agent 对话，仅文本回复，无画布写入；会话记录留在测试站测试画布历史中（未删，因非节点/提示词数据）。
+  - 测试站临时管理员会话与本地 cookie 已删除（临时短剧项目、临时电商项目行已删）；技能 `表情参考 · 1152 张表演动作` 留在测试站技能库（skillId `b4c6bb0556d4149e6928b3f76343045f`，公开、创意设计、管理员库 agentMode=auto）。
+- **验证（生产机前置，2026-12-31 下午）**：升级前手动备份 `/srv/backup/huabu/2026-12-31_153533`（pg_restore --list 可读、data tgz OK）；生产 Nginx 备份 `huabu-origin.conf.bak.pre-expression-20261231` 并加 `/expression/` 路由（`nginx -t` 通过后 reload）；上传表情简版静态站到 `/srv/huabu/expression/`（38MB、122 文件）→ 公网 `https://huabu.bonnei.com/expression/` 200、cards.json 200（1,016,815B）、atlas.css 200（5,357B）、atlas-1.webp 200、`/expression` 相对 301 `/expression/`；用生产临时管理员会话装同一技能包（skillId `e0cefc276f716de57e3cc17e6bcbac51`，公开、创意设计，管理员库 auto；`/api/skills/added` 已含），装完删除临时会话与本地 cookie（生产 `auth_sessions` 回到 3 条）。
+- **生产前端镜像/发布**：待本次提交合入 `dev`、推送 tag `v1.9.4-local.20261231-3` → GitHub Actions → Docker Hub → 两机 pull 对齐后回填（见后续 docs 提交）。
+- **回滚**：单机 web 回退：`/srv/huabu/.env` 的 `HUABU_WEB_IMAGE` 改回 `v1.9.4-local.20261231-2` → `docker compose -f docker-compose.server.yml up -d web`（回到仅构图-旧入口版本；backend 仍 20261230-1）；新功能级回退——撤 `/expression/` 路由恢复 Nginx 备份并 reload，技能库停用/删除「表情参考」技能，`/srv/huabu/expression/` 可保留可删；本次未改数据库结构，无数据迁移/数据风险；生产备份 `/srv/backup/huabu/2026-12-31_153533`。
+
 ## v1.9.4-local.20261231-2（功能：构图参考 P1 接入短剧制作与电商 Agent；撤销提示条修正）
 
 - **基准**：`feature/composition-p1` 合入 `dev`（本次提交，基于 `594af1b0`）；只改前端，**后端/迁移/计费/模型未动**；此 tag 为准备上生产的完整版本（含 P0）。
