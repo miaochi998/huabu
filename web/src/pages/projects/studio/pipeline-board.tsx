@@ -4,7 +4,7 @@ import { App, Button, Dropdown, Input, InputNumber, Select } from "antd";
 import { AlertCircle, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Expand, Film, LayoutGrid, Library, ListFilter, Loader2, Pencil, Play, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { AppModal } from "@/components/ui/product/app-modal";
-import { CompositionPickerDialog } from "@/components/composition/CompositionPickerDialog";
+import { ReferencePickerDialog } from "@/components/reference/ReferencePickerDialog";
 import { dramaKeys } from "@/lib/drama/drama-query-keys";
 import { dramaTextModelFor } from "@/lib/drama/model-choice";
 import { TRANSITION_LABEL } from "@/lib/drama/storyboard";
@@ -152,7 +152,7 @@ function ShotFields({ shot, onSave, busy, onDone }: { shot: DramaShot; onSave: A
         transition: (shot.transition || "cut") as DramaTransition,
     });
     const [error, setError] = useState("");
-    const [compositionOpen, setCompositionOpen] = useState(false);
+    const [referenceOpen, setReferenceOpen] = useState(false);
     return (
         <form
             className="drama-sheet-shot-form"
@@ -226,9 +226,9 @@ function ShotFields({ shot, onSave, busy, onDone }: { shot: DramaShot; onSave: A
             <label>
                 <span className="drama-sheet-shot-prompt-head">
                     起幅画面
-                    <button type="button" className="drama-sheet-inline-composition" aria-label="起幅画面构图参考" onClick={() => setCompositionOpen(true)}>
+                    <button type="button" className="drama-sheet-inline-composition" aria-label="起幅画面参考" onClick={() => setReferenceOpen(true)}>
                         <LayoutGrid size={12} aria-hidden="true" />
-                        构图参考
+                        参考
                     </button>
                 </span>
                 <Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }} placeholder="可选：描述该镜头起幅画面" value={draft.imagePrompt} onChange={(e) => edit({ ...draft, imagePrompt: e.target.value })} />
@@ -250,7 +250,7 @@ function ShotFields({ shot, onSave, busy, onDone }: { shot: DramaShot; onSave: A
                     保存
                 </Button>
             </div>
-            <CompositionPickerDialog open={compositionOpen} onClose={() => setCompositionOpen(false)} prompt={draft.imagePrompt} onChange={(next) => edit((current) => ({ ...current, imagePrompt: next }))} variant="prompt" />
+            <ReferencePickerDialog open={referenceOpen} onClose={() => setReferenceOpen(false)} prompt={draft.imagePrompt} onChange={(next) => edit((current) => ({ ...current, imagePrompt: next }))} variant="prompt" mode="image" />
         </form>
     );
 }

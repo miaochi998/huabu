@@ -23,6 +23,7 @@ import {
     Shapes,
     Share2,
     ShoppingBag,
+    Smile,
     Square,
     SquareDashedMousePointer,
     TriangleAlert,
@@ -42,8 +43,9 @@ import { CanvasResourceMentionTextarea } from "./canvas-resource-mention-textare
 import { CanvasImagePreview } from "./canvas-image-preview";
 import { agentAttachmentReferences, type CloudAgentChatAttachment } from "./canvas-cloud-agent-attachments";
 import { VoiceRecordingButton } from "@/components/conversation/voice-recording-button";
-import { CompositionPickerDialog } from "@/components/composition/CompositionPickerDialog";
-import { removeCompositionFromPrompt, type CompositionSelection } from "@/components/composition/prompt-composition";
+import { ReferencePickerDialog, type ReferenceApplied } from "@/components/reference/ReferencePickerDialog";
+import { removeCompositionFromPrompt } from "@/components/composition/prompt-composition";
+import { removeExpressionFromPrompt } from "@/components/composition/prompt-expression";
 
 export const MIN_AGENT_PROMPT_HEIGHT = 60;
 
@@ -302,13 +304,24 @@ export function AgentChatComposer({
     const [slashIndex, setSlashIndex] = useState(0);
     const [previewAttachment, setPreviewAttachment] = useState<CloudAgentChatAttachment | null>(null);
     const [promptHeight, setPromptHeight] = useState(MIN_AGENT_PROMPT_HEIGHT);
-    const [compositionOpen, setCompositionOpen] = useState(false);
-    const [compositionSelection, setCompositionSelection] = useState<CompositionSelection | null>(null);
-    // 仅当输入框里仍保留这张卡写入的「构图要求」段时才显示 chip；用户手动删改或撤销后自动隐藏。
-    const activeComposition = compositionSelection && prompt.includes(`构图要求：${compositionSelection.core}`) ? compositionSelection : null;
+    const [referenceOpen, setReferenceOpen] = useState(false);
+    const [referenceApplied, setReferenceApplied] = useState<{
+        composition?: { name: string; core: string };
+        expression?: { name: string; text: string };
+    }>({});
+    // 仅当输入框里仍保留对应参考写入的段时才显示 chip；用户手动删改或撤销后自动隐藏。
+    const activeComposition = referenceApplied.composition && prompt.includes(`构图要求：${referenceApplied.composition.core}`) ? referenceApplied.composition : null;
+    const activeExpression = referenceApplied.expression && prompt.includes(`表情要求：${referenceApplied.expression.text}`) ? referenceApplied.expression : null;
     const removeComposition = () => {
-        setCompositionSelection(null);
+        setReferenceApplied((current) => ({ ...current, composition: undefined }));
         onPromptChange(removeCompositionFromPrompt(prompt));
+    };
+    const removeExpression = () => {
+        setReferenceApplied((current) => ({ ...current, expression: undefined }));
+        onPromptChange(removeExpressionFromPrompt(prompt));
+    };
+    const handleReferenceApplied = (selection: ReferenceApplied) => {
+        setReferenceApplied((current) => (selection.kind === "composition" ? { ...current, composition: { name: selection.name, core: selection.core } } : { ...current, expression: { name: selection.name, text: selection.text } }));
     };
     const promptResizeRef = useRef<{ startY: number; startHeight: number } | null>(null);
     const manualPromptHeightRef = useRef<number | null>(null);
@@ -561,6 +574,21 @@ export function AgentChatComposer({
                             </AgentContextChip>
                         </div>
                     ) : null}
+                    {activeExpression ? (
+                        <div className="agent-composer-canvas-selection">
+                            <AgentContextChip
+                                icon={<Smile className="size-3.5 shrink-0" aria-hidden="true" />}
+                                title="发送时会带着这条表情要求，让 Agent 按此表情写分镜 / 首尾帧 / 提示词"
+                                actions={
+                                    <button type="button" className="agent-context-chip-action" aria-label="移除表情参考" onClick={removeExpression}>
+                                        <X className="size-3" aria-hidden="true" />
+                                    </button>
+                                }
+                            >
+                                表情参考：{activeExpression.name}
+                            </AgentContextChip>
+                        </div>
+                    ) : null}
                     {attachments.length ? (
                         <div className="agent-attachments thin-scrollbar" role="list" aria-label={`附件 ${attachments.length} 个`}>
                             {attachments.map((item, index) => {
@@ -710,7 +738,7 @@ export function AgentChatComposer({
                                 </>
                             ) : null}
                             {left}
-                            <button type="button" className="agent-composer-add" disabled={disabled} aria-label="构图参考" aria-haspopup="dialog" title="构图参考：看图找构图，把构图要求加进给 Agent 的指令" onClick={() => setCompositionOpen(true)}>
+                            <button type="button" className="agent-composer-add" disabled={disabled} aria-label="画面参考" aria-haspopup="dialog" title="画面参考：看图找构图或表情，把要求加进给 Agent 的指令" onClick={() => setReferenceOpen(true)}>
                                 <LayoutGrid className="size-4" aria-hidden="true" />
                             </button>
                             <VoiceRecordingButton className="!h-7 !w-7 !min-w-7" disabled={disabled} onTranscribed={(text) => handlePromptChange(prompt.trim() ? `${prompt} ${text}` : text)} />
@@ -772,7 +800,7 @@ export function AgentChatComposer({
                 </div>
             </div>
             {previewAttachment ? <AgentImagePreview attachment={previewAttachment} onClose={() => setPreviewAttachment(null)} /> : null}
-            <CompositionPickerDialog open={compositionOpen} onClose={() => setCompositionOpen(false)} prompt={prompt} onChange={onPromptChange} onApplied={setCompositionSelection} variant="agent" />
+            <ReferencePickerDialog open={referenceOpen} onClose={() => setReferenceOpen(false)} prompt={prompt} onChange={onPromptChange} onApplied={handleReferenceApplied} variant="agent" />
         </div>
     );
 }

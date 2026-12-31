@@ -50,7 +50,7 @@ import { missingWorkbenchInput, workbenchPromptRequired, workbenchVideoOperation
 import { isModelIdLike, WORKBENCH_INSPIRATIONS, WORKBENCH_SPEC_TIPS, workbenchQuickTools, workbenchRatioUsage } from "./workbench-presets";
 import { SceneLibraryModal } from "./workbench-scene-library";
 import { WorkbenchViewer } from "./workbench-viewer";
-import { CompositionPickerDialog } from "@/components/composition/CompositionPickerDialog";
+import { ReferencePickerDialog, type ReferenceKind } from "@/components/reference/ReferencePickerDialog";
 import "./workbench.css";
 
 export { filterWorkbenchTools } from "./workbench-presets";
@@ -169,7 +169,8 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const [preset, setPreset] = useState<WorkbenchPromptPreset | null>(null);
     const [presetPending, setPresetPending] = useState<WorkbenchPromptPreset | null>(null);
     const [prompt, setPrompt] = useState("");
-    const [compositionOpen, setCompositionOpen] = useState(false);
+    const [referenceOpen, setReferenceOpen] = useState(false);
+    const [referenceKind, setReferenceKind] = useState<ReferenceKind | undefined>(undefined);
     const [references, setReferencesState] = useState<WorkbenchReference[]>([]);
     const referencesRef = useRef<WorkbenchReference[]>([]);
     const setReferences = useCallback((update: WorkbenchReference[] | ((current: WorkbenchReference[]) => WorkbenchReference[])) => {
@@ -1527,7 +1528,10 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                             inspirations={WORKBENCH_INSPIRATIONS[kind]}
                             onChoosePreset={choosePreset}
                             onTogglePhrase={(phrase) => setPrompt((current) => togglePromptPhrase(current, phrase))}
-                            onOpenComposition={() => setCompositionOpen(true)}
+                            onOpenReference={(nextKind) => {
+                                setReferenceKind(nextKind);
+                                setReferenceOpen(true);
+                            }}
                             onClear={() => {
                                 setPrompt("");
                                 setPreset(null);
@@ -1717,7 +1721,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                 {presetPending ? <p className="wb-modal-copy">将应用“{presetPending.name}”模板。可以替换当前描述，也可以追加到末尾。</p> : null}
             </AppModal>
 
-            <CompositionPickerDialog open={compositionOpen} onClose={() => setCompositionOpen(false)} prompt={prompt} onChange={setPrompt} variant="prompt" />
+            <ReferencePickerDialog open={referenceOpen} onClose={() => setReferenceOpen(false)} prompt={prompt} onChange={setPrompt} variant="prompt" initialKind={referenceKind} mode={kind === "video" ? "video" : "image"} />
         </WorkspacePage>
     );
 }

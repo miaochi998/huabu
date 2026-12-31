@@ -7,7 +7,7 @@ import { toolCoverPosition } from "@/constant/creation-presets";
 import { SegmentedControl } from "@/components/ui/base/segmented-control/segmented-control";
 import { AntTooltip } from "@/components/ui/base/tooltip/ant-tooltip";
 import { AppModal } from "@/components/ui/product/app-modal/app-modal";
-import { CompositionPickerDialog } from "@/components/composition/CompositionPickerDialog";
+import { ReferencePickerDialog } from "@/components/reference/ReferencePickerDialog";
 import { promptHasPhrase, togglePromptPhrase } from "@/lib/prompt-phrases";
 import { CreditStar } from "@/components/ui/credit-star";
 import { RollingCreditAmount } from "@/components/rolling-credit-text";
@@ -234,9 +234,9 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
     const [draft, setDraft] = useState<EcommerceDraft>(emptyEcommerceDraft);
     const [composerHiddenRefs, setComposerHiddenRefs] = useState<Set<string>>(new Set());
     const [composerTextOverride, setComposerTextOverride] = useState<string | null>(null);
-    const [composerCompositionOpen, setComposerCompositionOpen] = useState(false);
-    const [planCompositionImageId, setPlanCompositionImageId] = useState<string | null>(null);
-    const [planCompositionOpen, setPlanCompositionOpen] = useState(false);
+    const [composerReferenceOpen, setComposerReferenceOpen] = useState(false);
+    const [planReferenceImageId, setPlanReferenceImageId] = useState<string | null>(null);
+    const [planReferenceOpen, setPlanReferenceOpen] = useState(false);
     const composerHiddenRefsRef = useRef(composerHiddenRefs);
     const composerTextOverrideRef = useRef(composerTextOverride);
     composerHiddenRefsRef.current = composerHiddenRefs;
@@ -2368,12 +2368,12 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                                     type="button"
                                                     className="ecs-text-button"
                                                     onClick={() => {
-                                                        setPlanCompositionImageId(image.id);
-                                                        setPlanCompositionOpen(true);
+                                                        setPlanReferenceImageId(image.id);
+                                                        setPlanReferenceOpen(true);
                                                     }}
                                                 >
                                                     <LayoutGrid size={12} aria-hidden="true" />
-                                                    构图参考
+                                                    参考
                                                 </button>
                                             ) : null}
                                         </span>
@@ -2620,9 +2620,9 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                                                 <span>示例商品仅供预览；生成时以你的商品图为准。</span>
                                             </div>
                                         </div>
-                                        <button type="button" className="ecs-text-button" onClick={() => setComposerCompositionOpen(true)}>
+                                        <button type="button" className="ecs-text-button" onClick={() => setComposerReferenceOpen(true)}>
                                             <LayoutGrid size={14} aria-hidden="true" />
-                                            构图参考
+                                            参考
                                         </button>
                                     </div>
                                     <span>Enter 发送 · Shift + Enter 换行</span>
@@ -2857,15 +2857,16 @@ function EcommerceWorkspace({ scope }: { scope: string }) {
                     </Button>
                 </div>
             </AppModal>
-            <CompositionPickerDialog open={composerCompositionOpen} onClose={() => setComposerCompositionOpen(false)} prompt={composerText} onChange={changeComposerInstruction} variant="prompt" />
-            <CompositionPickerDialog
-                open={planCompositionOpen}
-                onClose={() => setPlanCompositionOpen(false)}
-                prompt={plan?.images.find((image) => image.id === planCompositionImageId)?.prompt || ""}
+            <ReferencePickerDialog open={composerReferenceOpen} onClose={() => setComposerReferenceOpen(false)} prompt={composerText} onChange={changeComposerInstruction} variant="prompt" mode="image" />
+            <ReferencePickerDialog
+                open={planReferenceOpen}
+                onClose={() => setPlanReferenceOpen(false)}
+                prompt={plan?.images.find((image) => image.id === planReferenceImageId)?.prompt || ""}
                 onChange={(next) => {
-                    if (planCompositionImageId) updateImage(planCompositionImageId, { prompt: next });
+                    if (planReferenceImageId) updateImage(planReferenceImageId, { prompt: next });
                 }}
                 variant="prompt"
+                mode="image"
             />
         </WorkspacePage>
     );

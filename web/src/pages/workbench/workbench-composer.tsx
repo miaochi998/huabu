@@ -365,7 +365,7 @@ export function PromptSection({
     onChoosePreset,
     onTogglePhrase,
     onClear,
-    onOpenComposition,
+    onOpenReference,
 }: {
     kind: WorkbenchKind;
     tool: WorkbenchTool | null;
@@ -377,8 +377,8 @@ export function PromptSection({
     onChoosePreset: (preset: WorkbenchPromptPreset) => void;
     onTogglePhrase: (phrase: string) => void;
     onClear: () => void;
-    /** 打开「构图参考」抽屉：看图墙挑一张卡，把原版构图要求写进当前提示词 */
-    onOpenComposition?: () => void;
+    /** 打开统一「画面参考」抽屉（构图 / 表情）；kind 不传时沿用上次使用的页签（首次构图） */
+    onOpenReference?: (kind?: "composition" | "expression") => void;
 }) {
     const [group, setGroup] = useState(inspirations[0]?.key || "");
     const activeGroup = inspirations.find((item) => item.key === group) || inspirations[0];
@@ -388,10 +388,10 @@ export function PromptSection({
             hint={kind === "image" ? "写清商品、场景、光线和需要保留的细节" : "写清主体动作、运镜、节奏和结尾画面"}
             aside={
                 <span className="wb-prompt-actions">
-                    {onOpenComposition ? (
-                        <Tooltip title="构图参考：看图找构图，把构图要求加进画面描述（只管画面怎么摆，不含运镜与时长）">
-                            <Button size="small" type="text" className="wb-text-action" icon={<LayoutGrid />} onClick={onOpenComposition}>
-                                构图参考
+                    {onOpenReference ? (
+                        <Tooltip title="画面参考：看图找构图或表情，把要求加进画面描述（构图只管画面怎么摆；表情只管面部表演）">
+                            <Button size="small" type="text" className="wb-text-action" icon={<LayoutGrid />} onClick={() => onOpenReference()}>
+                                参考
                             </Button>
                         </Tooltip>
                     ) : null}
@@ -441,10 +441,10 @@ export function PromptSection({
                                 </button>
                             );
                         })}
-                        {activeGroup.key === "composition" && onOpenComposition ? (
-                            <button type="button" className="wb-chip is-soft wb-chip-link" onClick={onOpenComposition}>
+                        {(activeGroup.key === "composition" || activeGroup.key === "expression") && onOpenReference ? (
+                            <button type="button" className="wb-chip is-soft wb-chip-link" onClick={() => onOpenReference(activeGroup.key as "composition" | "expression")}>
                                 <LayoutGrid />
-                                看图找构图 ›
+                                看图找参考 ›
                             </button>
                         ) : null}
                     </div>

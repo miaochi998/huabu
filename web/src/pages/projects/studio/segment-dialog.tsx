@@ -5,7 +5,7 @@ import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip"
 import { AlertTriangle, Box, Brush, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Film, Info, LayoutGrid, Loader2, MessageCircle, Pencil, Play, Plus, RotateCcw, Trash2, X, PenLine } from "lucide-react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
-import { CompositionPickerDialog } from "@/components/composition/CompositionPickerDialog";
+import { ReferencePickerDialog } from "@/components/reference/ReferencePickerDialog";
 import { TRANSITION_LABEL } from "@/lib/drama/storyboard";
 import type { DramaCast, DramaEpisodeDetail, DramaModelChoice, DramaSegment, DramaSegmentReferencePatch, DramaShot, DramaShotPatch, DramaTake, DramaTransition } from "@/services/api/drama";
 import { ReferenceBoard } from "./segment-references";
@@ -674,7 +674,7 @@ export function SegmentPrompt({
     const [saving, setSaving] = useState(false);
     const [saveError, setSaveError] = useState("");
     const [saveVersion, setSaveVersion] = useState(0);
-    const [compositionOpen, setCompositionOpen] = useState(false);
+    const [referenceOpen, setReferenceOpen] = useState(false);
     // 服务端会规范化参考图写法；等值保存也要重新采用服务端正文。
     useEffect(() => setDraft(segment.videoPrompt), [segment.videoPrompt, saveVersion]);
     const busy = segment.promptStatus === "queued" || segment.promptStatus === "running";
@@ -701,8 +701,8 @@ export function SegmentPrompt({
     };
     const savePrompt = (next: string) => saveOverride(next === segment.generated.trim() ? "" : next);
     const reportSaveError = (reason: unknown) => setSaveError(reason instanceof Error ? reason.message : "保存失败，请重试");
-    // 选卡后立即写入并保存本段提示词；用户原文保留，只追加/替换「构图要求：…」段。
-    const applyComposition = (next: string) => {
+    // 选卡后立即写入并保存本段提示词；用户原文保留，只追加/替换对应的「构图要求：…」/「表情要求：…」段。
+    const applyReference = (next: string) => {
         if (editingDisabled) return;
         setDraft(next);
         onDraftChange?.(next);
@@ -746,16 +746,16 @@ export function SegmentPrompt({
             }}
         />
     );
-    const compositionPicker = <CompositionPickerDialog open={compositionOpen} onClose={() => setCompositionOpen(false)} prompt={draft} onChange={applyComposition} variant="prompt" />;
+    const referencePicker = <ReferencePickerDialog open={referenceOpen} onClose={() => setReferenceOpen(false)} prompt={draft} onChange={applyReference} variant="prompt" mode="video" />;
     if (inline)
         return (
             <>
                 <section className="drama-sheet-prompt" aria-label="视频提示词">
                     <div className="drama-sheet-editor">{editor}</div>
                     <div className="drama-sheet-prompt-foot">
-                        <button type="button" className="drama-sheet-link" title="构图参考：看图找构图，把构图要求写进本段视频提示词" disabled={editingDisabled} onMouseDown={(e) => e.preventDefault()} onClick={() => setCompositionOpen(true)}>
+                        <button type="button" className="drama-sheet-link" title="画面参考：看图找构图或表情，把要求写进本段视频提示词" disabled={editingDisabled} onMouseDown={(e) => e.preventDefault()} onClick={() => setReferenceOpen(true)}>
                             <LayoutGrid size={11} aria-hidden="true" />
-                            构图参考
+                            参考
                         </button>
                         {promptModel && (
                             <SegmentPromptRewrite projectId={projectId} episodeId={episodeId} segment={segment} prompt={draft} model={promptModel} disabled={editingDisabled} onApply={savePrompt} inlineReferences={references} onRegenerate={onRegenerate} />
@@ -775,7 +775,7 @@ export function SegmentPrompt({
                         </small>
                     )}
                 </section>
-                {compositionPicker}
+                {referencePicker}
             </>
         );
     return (
@@ -799,8 +799,8 @@ export function SegmentPrompt({
                     ))}
                     <small>正文可直接修改</small>
                 </div>
-                <Button size="small" type="text" icon={<LayoutGrid className="size-3.5" />} disabled={editingDisabled} onClick={() => setCompositionOpen(true)}>
-                    构图参考
+                <Button size="small" type="text" icon={<LayoutGrid className="size-3.5" />} disabled={editingDisabled} onClick={() => setReferenceOpen(true)}>
+                    参考
                 </Button>
                 {promptModel ? <SegmentPromptRewrite projectId={projectId} episodeId={episodeId} segment={segment} prompt={draft} model={promptModel} disabled={editingDisabled} onApply={savePrompt} /> : null}
                 {notice && segment.videoPrompt ? <PromptNotice segment={segment} text={notice} /> : null}
@@ -914,7 +914,7 @@ export function SegmentPrompt({
                         {request.promptMaxChars ? ` / ${request.promptMaxChars}` : ""} 字
                     </span>
                 </div>
-                {compositionPicker}
+                {referencePicker}
             </section>
         </>
     );

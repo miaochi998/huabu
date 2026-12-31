@@ -38,7 +38,7 @@ import {
 } from "lucide-react";
 
 import { WorkingGlow } from "@/components/ai/working-indicator";
-import { CompositionPickerDialog } from "@/components/composition/CompositionPickerDialog";
+import { ReferencePickerDialog } from "@/components/reference/ReferencePickerDialog";
 import { CanvasResourceMentionTextarea, type CanvasResourceMentionTextareaActions } from "@/components/canvas/canvas-resource-mention-textarea";
 import { VoiceRecordingButton } from "@/components/conversation/voice-recording-button";
 import { SpotlightSurface } from "@/components/ui/aceternity/spotlight-surface";
@@ -249,7 +249,7 @@ export function CreationComposer(props: ComposerProps) {
     const [previewStorageKey, setPreviewStorageKey] = useState<string | undefined>(undefined);
     const [previewType, setPreviewType] = useState<"image" | "video">("image");
     const [promptOptimizerOpen, setPromptOptimizerOpen] = useState(false);
-    const [compositionOpen, setCompositionOpen] = useState(false);
+    const [referenceOpen, setReferenceOpen] = useState(false);
     const [promptHeight, setPromptHeight] = useState(CREATION_PROMPT_MIN_HEIGHT);
     const [referenceFilter, setReferenceFilter] = useState<CreationReferenceFilter>("all");
     const [canDragReferences, setCanDragReferences] = useState(false);
@@ -673,10 +673,10 @@ export function CreationComposer(props: ComposerProps) {
                         </Tooltip>
                     ) : null}
                     {props.mode === "image" || props.mode === "video" ? (
-                        <Tooltip title="构图参考：看图找构图，把构图要求加进提示词">
-                            <button type="button" className="creation-chat-control" onClick={() => setCompositionOpen(true)} aria-label="构图参考" aria-haspopup="dialog">
+                        <Tooltip title="画面参考：看图找构图或表情，把要求加进提示词">
+                            <button type="button" className="creation-chat-control" onClick={() => setReferenceOpen(true)} aria-label="画面参考" aria-haspopup="dialog">
                                 <LayoutGrid aria-hidden="true" />
-                                <span>构图</span>
+                                <span>参考</span>
                             </button>
                         </Tooltip>
                     ) : null}
@@ -771,13 +771,13 @@ export function CreationComposer(props: ComposerProps) {
         </div>
     );
 
-    const compositionPicker = <CompositionPickerDialog open={compositionOpen} onClose={() => setCompositionOpen(false)} prompt={props.prompt} onChange={props.setPrompt} variant="prompt" />;
+    const referencePicker = <ReferencePickerDialog open={referenceOpen} onClose={() => setReferenceOpen(false)} prompt={props.prompt} onChange={props.setPrompt} variant="prompt" mode={props.mode === "video" ? "video" : "image"} />;
 
     if (!promptOptimizerOpen) {
         return (
             <>
                 {composer}
-                {compositionPicker}
+                {referencePicker}
             </>
         );
     }
@@ -801,7 +801,7 @@ export function CreationComposer(props: ComposerProps) {
                     {composer}
                 </CanvasPromptOptimizerDrawer>
             </Suspense>
-            {compositionPicker}
+            {referencePicker}
         </>
     );
 }

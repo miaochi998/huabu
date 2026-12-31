@@ -1,0 +1,243 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Undo2 } from "lucide-react";
+import { AppDrawer } from "@/components/ui/product/app-drawer";
+import { applyCompositionToPrompt } from "@/components/composition/prompt-composition";
+import { applyExpressionToPrompt } from "@/components/composition/prompt-expression";
+import "./reference-picker.css";
+
+/**
+ * 统一「画面参考」抽屉：内嵌同源独立参考图墙（/composition/、/expression/），
+ * 用页签切换参考库；以后新增参考项目（配色、光线、材质…）只需在这里加一个 tab + 独立静态页。
+ *
+ * 选卡后由 iframe 通过 postMessage 回传原版文本，本组件负责：
+ *  - 校验 event.origin / contentWindow 与消息类型；
+ *  - 写入当前提示词（「构图要求：…」或「表情要求：…」段，互不覆盖）；
+ *  - toast 撤销（挂 body 底部居中，避免被顶栏/面板容器遮挡）。
+ *
+ * 协议：
+ *  - 构图：{ type: "composition:apply", core, cardId, name, mode }
+ *  - 表情：{ type: "expression:apply", text, cardId, name, mode, lang, strength }
+ */
+
+export type ReferenceKind = "composition" | "expression";
+export type ReferenceVariant = "prompt" | "agent";
+
+export type ReferenceApplied = { kind: "composition"; cardId: string; name: string; core: string } | { kind: "expression"; cardId: string; name: string; text: string };
+
+export const REFERENCE_LIBRARIES: Array<{ kind: ReferenceKind; label: string; title: string }> = [
+    { kind: "composition", label: "构图", title: "构图参考" },
+    { kind: "expression", label: "表情", title: "表情参考" },
+];
+
+const LAST_KIND_KEY = "huabu.reference-picker.lastKind";
+const DEFAULT_COMPOSITION_BASE = "/composition/";
+const DEFAULT_EXPRESSION_BASE = "/expression/";
+
+function readLastKind(): ReferenceKind {
+    try {
+        const value = window.localStorage.getItem(LAST_KIND_KEY);
+        return value === "expression" || value === "composition" ? value : "composition";
+    } catch {
+        return "composition";
+    }
+}
+
+function rememberKind(kind: ReferenceKind) {
+    try {
+        window.localStorage.setItem(LAST_KIND_KEY, kind);
+    } catch {
+        /* localStorage 不可用时只影响记忆，不影响使用 */
+    }
+}
+
+function baseFor(kind: ReferenceKind) {
+    if (kind === "composition") {
+        const configured = (import.meta.env.VITE_COMPOSITION_BASE as string | undefined)?.trim();
+        return configured || DEFAULT_COMPOSITION_BASE;
+    }
+    const configured = (import.meta.env.VITE_EXPRESSION_BASE as string | undefined)?.trim();
+    return configured || DEFAULT_EXPRESSION_BASE;
+}
+
+export type ReferenceEmbedOptions = {
+    variant: ReferenceVariant;
+    mode?: "image" | "video";
+};
+
+export function referenceEmbedUrl(kind: ReferenceKind, { variant, mode = "image" }: ReferenceEmbedOptions) {
+    const base = baseFor(kind);
+    const url = new URL(base.endsWith("/") ? base : `${base}/`, window.location.origin);
+    url.searchParams.set("embed", "1");
+    url.searchParams.set("target", variant);
+    if (kind === "expression") {
+        url.searchParams.set("mode", mode === "video" ? "video" : "image");
+        url.searchParams.set("lang", "zh");
+    }
+    return url.toString();
+}
+
+export type ReferencePickerDialogProps = {
+    open: boolean;
+    onClose: () => void;
+    /** 当前提示词原文（写入时保留它，只追加/替换对应的「…要求：…」段） */
+    prompt: string;
+    /** 选卡后回写完整的新提示词；撤销时回写原文 */
+    onChange: (nextPrompt: string) => void;
+    /** agent：主按钮文案为「让 Agent 按此构图/表情」；prompt：『加入提示词』 */
+    variant?: ReferenceVariant;
+    /** 打开时默认选中的参考库；不传则沿用上次使用（首次为构图） */
+    initialKind?: ReferenceKind;
+    /** 表情参考默认的提示词类型（图片入口传 image，视频入口传 video）；在抽屉内仍可切换 */
+    mode?: "image" | "video";
+    /** 写入成功后的回调（供 Agent 输入框等显示可移除的参考 chip） */
+    onApplied?: (selection: ReferenceApplied) => void;
+};
+
+type UndoState = { previousPrompt: string; name: string; kind: ReferenceKind };
+
+const UNDO_VISIBLE_MS = 8000;
+
+export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant = "prompt", initialKind, mode = "image", onApplied }: ReferencePickerDialogProps) {
+    const iframeRef = useRef<HTMLIFrameElement | null>(null);
+    const promptRef = useRef(prompt);
+    const onChangeRef = useRef(onChange);
+    const onCloseRef = useRef(onClose);
+    const onAppliedRef = useRef(onApplied);
+    const wasOpenRef = useRef(false);
+    const timerRef = useRef<number | null>(null);
+    const [undoState, setUndoState] = useState<UndoState | null>(null);
+    const [activeKind, setActiveKind] = useState<ReferenceKind>(() => initialKind ?? "composition");
+    promptRef.current = prompt;
+    onChangeRef.current = onChange;
+    onCloseRef.current = onClose;
+    onAppliedRef.current = onApplied;
+
+    // 每次打开抽屉时决定初始页签：显式入口用 initialKind；通用入口沿用上次使用（首次构图）。
+    useEffect(() => {
+        if (open && !wasOpenRef.current) {
+            const start = initialKind ?? readLastKind();
+            setActiveKind(start);
+            rememberKind(start);
+        }
+        wasOpenRef.current = open;
+    }, [open, initialKind]);
+
+    const embedSrc = useMemo(() => (typeof window === "undefined" ? "" : referenceEmbedUrl(activeKind, { variant, mode })), [activeKind, variant, mode]);
+
+    const selectKind = (kind: ReferenceKind) => {
+        if (kind === activeKind) return;
+        setActiveKind(kind);
+        rememberKind(kind);
+    };
+
+    useEffect(() => {
+        if (!open) return;
+        const expectedOrigin = new URL(embedSrc).origin;
+        const handleMessage = (event: MessageEvent) => {
+            if (event.origin !== expectedOrigin) return;
+            const frame = iframeRef.current;
+            if (!frame || event.source !== frame.contentWindow) return;
+            const data = event.data as { type?: unknown; core?: unknown; text?: unknown; cardId?: unknown; name?: unknown } | null;
+            if (!data) return;
+            const previousPrompt = promptRef.current;
+            const cardId = typeof data.cardId === "string" ? data.cardId : "";
+            const displayName = typeof data.name === "string" && data.name.trim() ? data.name.trim() : cardId;
+
+            if (data.type === "composition:apply") {
+                const core = typeof data.core === "string" ? data.core.trim() : "";
+                if (!core) return;
+                const next = applyCompositionToPrompt(previousPrompt, core);
+                if (next === previousPrompt) {
+                    onCloseRef.current();
+                    return;
+                }
+                onChangeRef.current(next);
+                const name = displayName || "构图参考";
+                onAppliedRef.current?.({ kind: "composition", cardId, name, core });
+                setUndoState({ previousPrompt, name, kind: "composition" });
+            } else if (data.type === "expression:apply") {
+                const text = typeof data.text === "string" ? data.text.trim() : "";
+                if (!text) return;
+                const next = applyExpressionToPrompt(previousPrompt, text);
+                if (next === previousPrompt) {
+                    onCloseRef.current();
+                    return;
+                }
+                onChangeRef.current(next);
+                const name = displayName || "表情参考";
+                onAppliedRef.current?.({ kind: "expression", cardId, name, text });
+                setUndoState({ previousPrompt, name, kind: "expression" });
+            } else {
+                return;
+            }
+            if (timerRef.current) window.clearTimeout(timerRef.current);
+            timerRef.current = window.setTimeout(() => setUndoState(null), UNDO_VISIBLE_MS);
+            onCloseRef.current();
+        };
+        window.addEventListener("message", handleMessage);
+        return () => window.removeEventListener("message", handleMessage);
+    }, [open, embedSrc]);
+
+    useEffect(
+        () => () => {
+            if (timerRef.current) window.clearTimeout(timerRef.current);
+        },
+        [],
+    );
+
+    const undo = () => {
+        if (!undoState) return;
+        if (timerRef.current) window.clearTimeout(timerRef.current);
+        onChangeRef.current(undoState.previousPrompt);
+        setUndoState(null);
+    };
+
+    const activeLibrary = REFERENCE_LIBRARIES.find((item) => item.kind === activeKind) ?? REFERENCE_LIBRARIES[0];
+
+    return (
+        <>
+            <AppDrawer
+                open={open}
+                onClose={onClose}
+                placement="right"
+                width="min(640px, 100vw)"
+                title={
+                    <div className="reference-picker-head">
+                        <div className="reference-picker-tabs" role="tablist" aria-label="参考库">
+                            {REFERENCE_LIBRARIES.map((item) => (
+                                <button key={item.kind} type="button" role="tab" aria-selected={activeKind === item.kind} className={`reference-picker-tab${activeKind === item.kind ? " is-active" : ""}`} onClick={() => selectKind(item.kind)}>
+                                    {item.label}
+                                </button>
+                            ))}
+                        </div>
+                        <span className="reference-picker-hint">看图找参考，选一张把要求加进当前提示词</span>
+                    </div>
+                }
+                rootClassName="reference-picker-drawer"
+                flush
+                styles={{
+                    header: { padding: "10px 16px" },
+                    body: { overflow: "hidden" },
+                }}
+            >
+                {open ? <iframe key={activeKind} ref={iframeRef} className="reference-picker-frame" src={embedSrc} title={`${activeLibrary.title}图墙`} allow="clipboard-read; clipboard-write" /> : null}
+            </AppDrawer>
+            {undoState
+                ? createPortal(
+                      // 挂到 body：避免被页面顶部栏或带 transform 的面板容器裁住/挡住；位置与层级对全站一致。
+                      <div className="reference-apply-toast" role="status" aria-live="polite">
+                          <span className="reference-apply-toast-text">
+                              已加入{undoState.kind === "composition" ? "构图" : "表情"}：{undoState.name}
+                          </span>
+                          <button type="button" className="reference-apply-toast-undo" onClick={undo}>
+                              <Undo2 className="size-3.5" aria-hidden="true" />
+                              撤销
+                          </button>
+                      </div>,
+                      document.body,
+                  )
+                : null}
+        </>
+    );
+}

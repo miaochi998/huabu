@@ -53,6 +53,7 @@ export const WORKBENCH_INSPIRATIONS: Record<WorkbenchKind, InspirationGroup[]> =
         { key: "background", label: "背景", phrases: ["纯白无缝背景", "浅灰影棚背景", "大理石台面", "原木桌面", "绿植与自然光", "简约居家场景", "户外阳光", "节日氛围布景"] },
         { key: "light", label: "光线", phrases: ["柔和棚拍光", "自然窗光", "侧逆光勾勒轮廓", "高调明亮", "低调质感光", "真实接触阴影"] },
         { key: "composition", label: "构图", phrases: ["商品居中完整呈现", "45° 俯拍", "平视正面", "微距细节特写", "一侧留白便于排版", "多件组合陈列"] },
+        { key: "expression", label: "表情", phrases: ["浅浅微笑", "露齿笑", "强颜欢笑", "委屈忍泪", "惊讶", "嫌弃"] },
         { key: "style", label: "风格", phrases: ["极简高级感", "清新日系", "奢华质感", "科技未来感", "国潮配色", "温暖生活感"] },
     ],
     video: [
@@ -60,6 +61,7 @@ export const WORKBENCH_INSPIRATIONS: Record<WorkbenchKind, InspirationGroup[]> =
         { key: "rhythm", label: "节奏", phrases: ["节奏舒缓", "轻快明亮", "开场 3 秒内露出商品", "结尾定格 1 秒"] },
         { key: "light", label: "光影", phrases: ["柔和棚拍光", "光线缓慢扫过商品表面", "自然窗光", "侧逆光勾边"] },
         { key: "mood", label: "氛围", phrases: ["高级质感", "清新自然", "温暖居家", "科技感", "节日喜庆"] },
+        { key: "expression", label: "表情", phrases: ["浅浅微笑", "忍泪", "强颜欢笑", "惊讶", "嫌弃", "暴怒"] },
     ],
 };
 

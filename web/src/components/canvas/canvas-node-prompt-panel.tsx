@@ -45,7 +45,7 @@ import { CanvasChooseEffectPicker } from "./canvas-choose-effect-picker";
 import { CanvasChooseMotionPicker } from "./canvas-choose-motion-picker";
 import { CanvasPortraitTexturePopover } from "./canvas-portrait-texture-popover";
 import { CanvasPromptOptimizerDrawer } from "./canvas-prompt-optimizer-drawer";
-import { CompositionPickerDialog } from "@/components/composition/CompositionPickerDialog";
+import { ReferencePickerDialog } from "@/components/reference/ReferencePickerDialog";
 import { CanvasNodeType, type CanvasGenerationMode, type CanvasNodeData, type CanvasNodeMetadata, type CanvasVideoReferenceMode, type CanvasWorkspaceMode } from "@/types/canvas";
 import {
     applyToolMention,
@@ -181,7 +181,7 @@ export function CanvasNodePromptPanel({
     const [expandedPromptContentHeight, setExpandedPromptContentHeight] = useState(() => estimatePromptContentHeight(savedPrompt, true, fontSize));
     const [manualPromptHeight, setManualPromptHeight] = useState<number | null>(null);
     const [promptOptimizerOpen, setPromptOptimizerOpen] = useState(false);
-    const [compositionOpen, setCompositionOpen] = useState(false);
+    const [referenceOpen, setReferenceOpen] = useState(false);
     const [autoLinkEnabled, setAutoLinkEnabled] = useState(true);
     const resolvedMentionReferences = useResolvedCanvasResourceReferences(mentionReferences, { projectId });
     const promptToolReferences = useMemo(() => parseToolMentionTokens(prompt).map(({ toolId, label, type, icon }) => buildToolMentionReference(toolId, label, type, icon)), [prompt]);
@@ -646,10 +646,10 @@ export function CanvasNodePromptPanel({
                     </Tooltip>
                 ) : null}
                 {mode === "image" || mode === "video" ? (
-                    <Tooltip title="构图参考：看图找构图，把构图要求写进当前提示词">
-                        <button type="button" className="canvas-node-composer-header-action is-labeled" onClick={() => setCompositionOpen(true)} aria-label="构图参考">
+                    <Tooltip title="画面参考：看图找构图或表情，把要求写进当前提示词">
+                        <button type="button" className="canvas-node-composer-header-action is-labeled" onClick={() => setReferenceOpen(true)} aria-label="画面参考">
                             <LayoutGrid />
-                            <span>构图</span>
+                            <span>参考</span>
                         </button>
                     </Tooltip>
                 ) : null}
@@ -1056,7 +1056,7 @@ export function CanvasNodePromptPanel({
                     </AppModal>
                 </div>
             </CanvasPromptOptimizerDrawer>
-            <CompositionPickerDialog open={compositionOpen} onClose={() => setCompositionOpen(false)} prompt={prompt} onChange={updatePrompt} variant="prompt" />
+            <ReferencePickerDialog open={referenceOpen} onClose={() => setReferenceOpen(false)} prompt={prompt} onChange={updatePrompt} variant="prompt" mode={mode === "video" ? "video" : "image"} />
         </>
     );
 }
