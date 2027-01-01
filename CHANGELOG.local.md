@@ -3,6 +3,27 @@
 > 每次发版追加：tag、commit、改动、验证结果、回滚方式。
 > 规则见项目根目录的 `AGENTS.md`（本仓库外，仅本机）。
 
+## v1.9.4-local.20270101-4（功能：S3 - 结构化角色造型档案 Look Profile 持久化（schema 135）+ 画布角色卡绑定 + 更新流水线）
+
+- **基准**：`feature/look-profile-s3`（`3441c943`，基于 `70c7531f`）合入 `dev`；**本轮改后端 + 前端**（首次出现 DB migration，需备份/回滚）。无计费/模型/权限逻辑改动。
+- **后端（Go）**：
+  - `model.DramaCast` 新增 `LookProfileJSON string json:"lookProfileJson,omitempty" gorm:"type:text"`（列 `look_profile_json`，可空 text，无索引）；仅原样存储/透出 JSON，不参与定妆提示词拼装、不改变 appearance/ImagePrompt/生成链路、不触发图片失效/revision。
+  - schema：`CurrentSchemaVersion 134→135`；新增 `{version:135, name:"drama_cast_look_profile", checksum:"sha256:drama-cast-look-profile-v135", apply: addColumnsIfTableExistsMigration(&model.DramaCast{}, "LookProfileJSON")}`（幂等：新库基线已含该列时跳过，旧库补列；沿仓库 v112 写法）。
+  - 请求体：`UpdateDramaCastRequest.LookProfileJSON *string`、`DramaCastLookRequest.LookProfileJSON *string`、`CreateDramaCastRequest.LookProfileJSON string`（均 `json:"lookProfileJson"`）。
+  - 校验 `normalizeLookProfileJSON`：trim；空→`""`；>32768 字节→`造型档案过大（最多 32768 字节）`；非 JSON/非对象（数组/标量/null）→`造型档案 JSON 无效`；通过后原样保留 trim 字符串（不重排字段）。
+  - 写入：Create 写入；UpdateDramaCast 非 nil 保存（`""` 真正清空，nil 不动）；AddDramaCastLook 非 nil 写入；UpdateDramaCastLook 非 nil 更新（`""` 清空），nil 保持原值（旧客户端兼容）；GET cast/casts 自动带 `lookProfileJson`（空省略）。
+  - 测试：新增 `drama_cast_look_profile_test.go`（normalize 边界/创建/更新/造型/清空/非法/32768 边界/纯档案更新不改生成输入）与 `drama_cast_look_profile_migration_test.go`（版本/迁移 up/旧库补列/幂等/RequireSchemaVersion/读写档案）；实际通过：`go test ./internal/app -run 'LookProfile'`、`./internal/database/...` 全量、`./internal/model/...`、`./internal/handler -run `Drama|Cast|Look|Schema``、`./internal/app -run `TestDrama|LookProfile|...``、`go test ./... -run '^$'` 编译通过、gofmt 干净。
+- **前端**：
+  - 新增 `web/src/lib/drama/look-profile.ts`（`huabu.look-profile/1`）：`applyLookProfileSource`（累积/替换 wardrobe lookId/name、女性之美 role/refine entryIds+来源名；空 lookId 不覆盖；entryIds 去重截断）、`buildLookProfile`（生成 schema/name/gender/roleBase/lookBase/refinements/resolved{appearanceText,chars,buildAt}）、`parseLookProfile`（宽松，仅本 schema/有 resolved.appearanceText）、`sourcesFromLookProfile`、`describeLookProfileSources`（如「造型档案：妆造间整套 陶土午后 · 女性之美细化 1 条词条」）、`stringifyLookProfile`；`web/test/look-profile.test.ts` 5 用例。
+  - `web/src/services/api/drama.ts`：`DramaCast.lookProfileJson?`；`DramaCastPatch` 允许写入；`addDramaCastLook`/`updateDramaCastLook` 入参允许 `lookProfileJson`。
+  - `cast-looks.tsx` LookForm：初始化从已有 `lookProfileJson` 还原来源；应用妆造间（onApplied wardrobe）→ 累计 `{wardrobe:{lookId,name}}`（保留造型名自动带入原逻辑）；应用「外观细化」→ 累计 `{refine:{entryIds,sourceName}}`；保存 onSubmit 带上重新计算的 `lookProfileJson`（解析文本=当前 appearance 最终文本）；显示摘要小字。
+  - `panels.tsx` CastEditor：同样累积来源；角色本体应用「外观图鉴」（appearance/role）→ `{role:{entryIds,cardName}}`；造型（isLook）→ `{refine:...}`；妆造间弹层→ `{wardrobe:...}`；`saveFields`/`fields` 带 `lookProfileJson`（角色 PATCH / 造型 PATCH）；外观字段下显示摘要 +「复制造型档案」按钮（复制当前 lookProfileJson 到剪贴板，提示可粘贴到画布角色卡）。
+  - `canvas-character-reference-modal.tsx`（画布角色卡 / CharacterStudio 角色资料）：`Drafts`/`draftsFrom` 增 `lookProfile`；ProfileForm 新增「角色造型档案 · Look Profile（可选）」JSON 文本框；`saveProfile` 校验空=清除、非空必须是 JSON 对象（否则报错不保存），保存到 `characterDefinition.lookProfile`（资产 definition，画布角色卡 metadata.characterDefinition 同步）；`compileCharacterReferencePrompt` 不读取该字段 → 只作来源档案绑定，不改变外观/服装/提示词。
+  - `http` 类型/单测：`bun test test/look-profile.test.ts test/prompt-appearance.test.ts test/prompt-wardrobe.test.ts` = **29 pass / 0 fail**；`bun run typecheck`、改动文件 eslint/prettier 通过。
+- **更新流水线（文档/脚本，尚未在生产执行）**：`docs/女性之美集成调研-20270101/update_pipeline.md`（源→重建→校验→技能→上传→烟测→回滚 runbook；目录/版本/协议/DB 注意）与 `rebuild_appearance_pipeline.sh`（一键本地重建 appearance 数据/core/WebP/verify/两技能+妆造全量数据/verify/skill；`bash -n` 通过；不自动部署/提交）。
+- **推送前验证 / Actions / 测试机 / 生产（含迁移 135）**：待回填。
+- **回滚（重要）**：本轮 schema 135 为只增可空列；**回滚应用必须同时恢复升级前数据库备份**（旧程序 `RequireSchemaVersion` 不接受 schema 135；仅回退镜像不行）。web/backend 镜像回退 `v1.9.4-local.20270101-3`；恢复 `/srv/huabu/.env` 备份（测试/生产备份名待回填）并 `docker compose up -d`；DB 从升级前 `/srv/backup/huabu/<时间>` 的 `huabu-postgres.dump` 恢复（停 backend/web→pg_restore/重建库→旧镜像启动）；本轮静态站/技能未变，无需回滚。
+
 ## v1.9.4-local.20270101-3（功能：S2 收尾 - 双起点跨库快捷联动 + 全量 `wardrobe-reference` 技能含 18 DLC）
 
 - **基准**：`feature/appearance-crosslink`（`5d83d93c`，基于 `172b55b6`）合入 `dev`；只改前端路由 + 两个宿主静态助手页面 + 技能包；**后端/数据库/迁移/计费/模型未动**。
