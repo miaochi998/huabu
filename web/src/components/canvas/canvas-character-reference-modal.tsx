@@ -16,7 +16,7 @@ import { buildCharacterOutfitPersistence, parseCharacterOutfits, resolveActiveCh
 
 type Tab = "profile" | "visual" | "voice";
 type FieldKey = "role" | "aliases" | "appearance" | "physique" | "clothing" | "personality" | "props" | "consistencyPrompt" | "multiViewPrompt" | "voiceLanguage" | "voiceAge" | "voiceTimbre";
-type Drafts = Record<FieldKey | "name", string>;
+type Drafts = Record<FieldKey | "name" | "lookProfile", string>;
 
 const FIELD_GROUPS: Array<{ id: "identity" | "appearance" | "voice"; fields: Array<{ key: FieldKey; wide?: boolean }> }> = [
     { id: "identity", fields: [{ key: "role" }, { key: "aliases" }, { key: "personality", wide: true }] },
@@ -31,6 +31,9 @@ function draftsFrom(name: string, definition: Record<string, unknown>): Drafts {
         const value = definition[key];
         drafts[key] = key === "aliases" ? (Array.isArray(value) ? value.filter((item) => typeof item === "string").join("，") : "") : typeof value === "string" ? value : "";
     });
+    // 角色造型档案（Look Profile）：来自短剧角色/造型的结构化来源档案；可为对象（新）或字符串（旧/手填）。
+    const lookProfile = definition.lookProfile;
+    drafts.lookProfile = typeof lookProfile === "string" ? lookProfile : lookProfile && typeof lookProfile === "object" ? JSON.stringify(lookProfile, null, 2) : "";
     return drafts;
 }
 
@@ -229,6 +232,24 @@ function CharacterStudio({ node, assetId, canvasTitles, onUpdated }: { node: Can
                           .filter(Boolean)
                     : drafts[key].trim();
         });
+        // 角色造型档案（可选）：空 = 清除；非空必须是合法 JSON 对象，保存在 characterDefinition.lookProfile，
+        // 仅供来源追溯/展示，不参与角色卡提示词拼装（compileCharacterReferencePrompt 不读它）。
+        const rawLookProfile = drafts.lookProfile.trim();
+        if (!rawLookProfile) {
+            delete nextDefinition.lookProfile;
+        } else {
+            try {
+                const parsed = JSON.parse(rawLookProfile) as unknown;
+                if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+                    message.error("造型档案必须是 JSON 对象（如粘贴 huabu.look-profile/1 档案）");
+                    return;
+                }
+                nextDefinition.lookProfile = parsed;
+            } catch {
+                message.error("造型档案 JSON 无效，请检查后再保存");
+                return;
+            }
+        }
         if (Array.isArray(nextDefinition.outfits) && activeOutfit) {
             nextDefinition.outfits = (nextDefinition.outfits as Array<Record<string, unknown>>).map((item) => (item?.id === activeOutfit.id ? { ...item, clothing: drafts.clothing.trim() } : item));
         }
@@ -483,6 +504,21 @@ function ProfileForm({ drafts, onChange }: { drafts: Drafts; onChange: (key: key
                     </div>
                 </fieldset>
             ))}
+            <fieldset className="space-y-3">
+                <legend className="mb-2 flex w-full items-center gap-3 text-[var(--fs-label)] font-medium uppercase tracking-[.18em] text-foreground/40">
+                    角色造型档案 · Look Profile（可选）
+                    <span className="h-px flex-1 bg-border" />
+                </legend>
+                <Input.TextArea
+                    variant="filled"
+                    autoSize={{ minRows: 2, maxRows: 8 }}
+                    value={drafts.lookProfile}
+                    placeholder="可粘贴短剧角色/造型的造型档案 JSON（huabu.look-profile/1：妆造间整套 lookId + 女性之美词条 entryIds + 解析后的外观文本）；留空=不绑定，保存后只作来源档案，不参与提示词拼装。"
+                    onChange={(event) => onChange("lookProfile", event.target.value)}
+                    aria-label="角色造型档案 Look Profile JSON"
+                />
+                <p className="text-xs leading-5 text-foreground/45">造型档案仅记录来源与解析结果，不改变上面的外观/服装字段，也不会拼进角色卡提示词。</p>
+            </fieldset>
         </div>
     );
 }

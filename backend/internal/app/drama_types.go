@@ -931,6 +931,7 @@ type DramaCastLookRequest struct {
 	ImageStyleID     *string `json:"imageStyleId"`
 	ImageStyleName   *string `json:"imageStyleName"`
 	ImageStylePrompt *string `json:"imageStylePrompt"`
+	LookProfileJSON  *string `json:"lookProfileJson"`
 	FromChapter      *int    `json:"fromChapter"`
 	ToChapter        *int    `json:"toChapter"`
 	RestyleSegments  bool    `json:"restyleSegments"`
@@ -945,6 +946,7 @@ type UpdateDramaCastRequest struct {
 	ImageStyleID      *string   `json:"imageStyleId"`
 	ImageStyleName    *string   `json:"imageStyleName"`
 	ImageStylePrompt  *string   `json:"imageStylePrompt"`
+	LookProfileJSON   *string   `json:"lookProfileJson"`
 	Description       *string   `json:"description"`
 	VoiceInstructions *string   `json:"voiceInstructions"`
 	Locked            *bool     `json:"locked"`
@@ -960,6 +962,7 @@ type CreateDramaCastRequest struct {
 	ImageStyleID     string `json:"imageStyleId"`
 	ImageStyleName   string `json:"imageStyleName"`
 	ImageStylePrompt string `json:"imageStylePrompt"`
+	LookProfileJSON  string `json:"lookProfileJson"`
 }
 
 // 只编排当前表单的提示词，不调用模型、不保存，也不嵌入已有自定义提示词。

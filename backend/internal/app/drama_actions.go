@@ -517,6 +517,13 @@ func (s *Service) UpdateDramaCast(userID string, projectID string, castID string
 	if err != nil {
 		return model.DramaCast{}, err
 	}
+	if req.LookProfileJSON != nil {
+		lookProfile, err := normalizeLookProfileJSON(*req.LookProfileJSON)
+		if err != nil {
+			return model.DramaCast{}, err
+		}
+		fields["look_profile_json"] = lookProfile
+	}
 	if req.Category != nil {
 		if cast.ParentID != "" {
 			return model.DramaCast{}, BadAuthRequest("造型的创作分类由所属角色决定")
@@ -613,6 +620,13 @@ func (s *Service) AddDramaCastLook(userID, projectID, castID string, req DramaCa
 	if _, err := applyDramaCastImageFields(&look, req.ImagePrompt, req.ImageStyleID, req.ImageStyleName, req.ImageStylePrompt); err != nil {
 		return nil, err
 	}
+	if req.LookProfileJSON != nil {
+		lookProfile, err := normalizeLookProfileJSON(*req.LookProfileJSON)
+		if err != nil {
+			return nil, err
+		}
+		look.LookProfileJSON = lookProfile
+	}
 	if err := s.repo.CreateDramaCasts([]model.DramaCast{look}); err != nil {
 		return nil, err
 	}
@@ -638,6 +652,13 @@ func (s *Service) UpdateDramaCastLook(userID, projectID, lookID string, req Dram
 	fields, err := applyDramaCastImageFields(look, req.ImagePrompt, req.ImageStyleID, req.ImageStyleName, req.ImageStylePrompt)
 	if err != nil {
 		return nil, err
+	}
+	if req.LookProfileJSON != nil {
+		lookProfile, err := normalizeLookProfileJSON(*req.LookProfileJSON)
+		if err != nil {
+			return nil, err
+		}
+		fields["look_profile_json"] = lookProfile
 	}
 	if strings.TrimSpace(req.LookName) != "" {
 		name := strings.TrimSpace(req.LookName)

@@ -6,6 +6,7 @@ import { AlertCircle, Check, Pencil, Plus, Shirt, Sparkles, Trash2, X, Play, Upl
 import { addDramaCastLook, deleteDramaCastLook, updateDramaCastLook, regenerateDramaCast, setDramaCastImage, updateDramaCast, type DramaCast, type DramaCastImageStyle } from "@/services/api/drama";
 import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
 import { suggestLookName } from "@/components/composition/prompt-wardrobe";
+import { applyLookProfileSource, buildLookProfile, describeLookProfileSources, parseLookProfile, sourcesFromLookProfile, stringifyLookProfile, type LookProfileSources } from "@/lib/drama/look-profile";
 import { ReferencePickerDialog } from "@/components/reference/ReferencePickerDialog";
 import { CastImageFields, type CastImageFieldsValue } from "./cast-image-fields";
 import { uploadResourceFile } from "@/services/api/resources";
@@ -14,7 +15,7 @@ import { CastLibraryPicker } from "./cast-library-picker";
 import { mediaBusy, MediaThumb } from "../drama-shared";
 
 const MAX_LOOKS = 6;
-type LookInput = DramaCastImageStyle & { lookName: string; appearance: string; imagePrompt: string; fromChapter?: number; toChapter?: number };
+type LookInput = DramaCastImageStyle & { lookName: string; appearance: string; imagePrompt: string; lookProfileJson?: string; fromChapter?: number; toChapter?: number };
 
 function chapterLabel(from?: number, to?: number) {
     if (from && to) return `第 ${from}–${to} 章`;
@@ -37,6 +38,8 @@ function LookForm({ projectId, initial, submitting, onCancel, onSubmit }: { proj
     const [to, setTo] = useState<number | null>(initial?.lookToChapter || null);
     const [wardrobeOpen, setWardrobeOpen] = useState(false);
     const [appearanceOpen, setAppearanceOpen] = useState(false);
+    // 结构化角色造型档案：累积「妆造间整套 / 女性之美外观细化」来源，保存时随 lookProfileJson 持久化。
+    const [profileSources, setProfileSources] = useState<LookProfileSources>(() => sourcesFromLookProfile(parseLookProfile(initial?.lookProfileJson)));
     const valid = name.trim() && appearance.trim();
     return (
         <div className="drama-look-form">
@@ -50,6 +53,7 @@ function LookForm({ projectId, initial, submitting, onCancel, onSubmit }: { proj
                     外观细化 · 女性之美
                 </Button>
             </div>
+            {describeLookProfileSources(profileSources) ? <small>{describeLookProfileSources(profileSources)}</small> : null}
             <CastImageFields projectId={projectId} castId={initial?.id} appearance={appearance} value={imageFields} disabled={submitting} onChange={(patch) => setImageFields((current) => ({ ...current, ...patch }))} />
             <small>以角色本体图保持人物一致。确认只保存设定，点击“生成造型图”才调用模型。</small>
             <div className="drama-look-form-range">
@@ -69,7 +73,17 @@ function LookForm({ projectId, initial, submitting, onCancel, onSubmit }: { proj
                     icon={<Check className="size-3.5" />}
                     loading={submitting}
                     disabled={!valid}
-                    onClick={() => onSubmit({ ...imageFields, lookName: name.trim(), appearance: appearance.trim(), imagePrompt: (imageFields.imagePrompt || "").trim(), fromChapter: from ?? 0, toChapter: to ?? 0 })}
+                    onClick={() =>
+                        onSubmit({
+                            ...imageFields,
+                            lookName: name.trim(),
+                            appearance: appearance.trim(),
+                            imagePrompt: (imageFields.imagePrompt || "").trim(),
+                            lookProfileJson: stringifyLookProfile(buildLookProfile(profileSources, { name: name.trim(), appearance })),
+                            fromChapter: from ?? 0,
+                            toChapter: to ?? 0,
+                        })
+                    }
                 >
                     确认保存
                 </Button>
@@ -83,10 +97,23 @@ function LookForm({ projectId, initial, submitting, onCancel, onSubmit }: { proj
                 initialKind="wardrobe"
                 onApplied={(selection) => {
                     // 选定妆造后：造型名还空着就带入妆造名（如「黑色晚宴 · 女士」）；已填写的名字不覆盖。
-                    if (selection.kind === "wardrobe") setName((current) => suggestLookName(current, selection.name));
+                    if (selection.kind === "wardrobe") {
+                        setName((current) => suggestLookName(current, selection.name));
+                        setProfileSources((current) => applyLookProfileSource(current, { wardrobe: { lookId: selection.lookId, name: selection.name } }));
+                    }
                 }}
             />
-            <ReferencePickerDialog open={appearanceOpen} onClose={() => setAppearanceOpen(false)} prompt={appearance} onChange={setAppearance} variant="refine" initialKind="appearance" />
+            <ReferencePickerDialog
+                open={appearanceOpen}
+                onClose={() => setAppearanceOpen(false)}
+                prompt={appearance}
+                onChange={setAppearance}
+                variant="refine"
+                initialKind="appearance"
+                onApplied={(selection) => {
+                    if (selection.kind === "appearance") setProfileSources((current) => applyLookProfileSource(current, { refine: { entryIds: selection.entryIds, sourceName: selection.name } }));
+                }}
+            />
         </div>
     );
 }

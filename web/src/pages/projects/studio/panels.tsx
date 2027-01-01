@@ -35,6 +35,7 @@ import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import { SettingsRow } from "@/components/ui/product/settings-row";
 import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
 import { ReferencePickerDialog } from "@/components/reference/ReferencePickerDialog";
+import { applyLookProfileSource, buildLookProfile, describeLookProfileSources, parseLookProfile, sourcesFromLookProfile, stringifyLookProfile, type LookProfileSources } from "@/lib/drama/look-profile";
 import { dramaChoiceKey, dramaResolutionAfterModelChange, dramaVideoRatioIssue, dramaVideoResolutionIssue } from "@/lib/drama/model-choice";
 import { formatVideoResolutionLabel } from "@/lib/video-generation-options";
 import { dramaKeys } from "@/lib/drama/drama-query-keys";
@@ -422,6 +423,7 @@ function CastEditor({
     const [previewing, setPreviewing] = useState(false);
     const [wardrobeOpen, setWardrobeOpen] = useState(false);
     const [appearanceOpen, setAppearanceOpen] = useState(false);
+    const [profileSources, setProfileSources] = useState<LookProfileSources>(() => sourcesFromLookProfile(parseLookProfile(cast.lookProfileJson)));
     const [name, setName] = useState(cast.lookName || cast.name);
     const [category, setCategory] = useState(cast.category || "");
     const [aliases, setAliases] = useState(parseList(cast.aliasesJson));
@@ -443,8 +445,10 @@ function CastEditor({
         (isLook && ((from || 0) !== (cast.lookFromChapter || 0) || (to || 0) !== (cast.lookToChapter || 0)));
     const categoryDirty = !isLook && category.trim() !== (cast.category || "");
     const dirty = contentDirty || categoryDirty;
-    const fields = { ...(contentDirty ? { name, aliases, appearance, voiceInstructions, ...imageFields } : {}), ...(categoryDirty ? { category: category.trim() } : {}) };
-    const saveFields = () => (isLook ? updateDramaCastLook(projectId, cast.id, { lookName: name, appearance, ...imageFields, fromChapter: from || 0, toChapter: to || 0, restyleSegments: restyle }) : updateDramaCast(projectId, cast.id, fields));
+    const lookProfileJson = stringifyLookProfile(buildLookProfile(profileSources, { name, appearance }));
+    const fields = { ...(contentDirty ? { name, aliases, appearance, voiceInstructions, lookProfileJson, ...imageFields } : {}), ...(categoryDirty ? { category: category.trim() } : {}) };
+    const saveFields = () =>
+        isLook ? updateDramaCastLook(projectId, cast.id, { lookName: name, appearance, lookProfileJson, ...imageFields, fromChapter: from || 0, toChapter: to || 0, restyleSegments: restyle }) : updateDramaCast(projectId, cast.id, fields);
     const save = useMutation({
         mutationFn: async () => {
             await saveFields();
@@ -622,6 +626,23 @@ function CastEditor({
                         }
                     >
                         <Input.TextArea value={appearance} maxLength={1000} disabled={busy} autoSize={{ minRows: 3, maxRows: 8 }} onChange={(event) => setAppearance(event.target.value)} aria-label={APPEARANCE_LABEL[cast.kind]} />
+                        {describeLookProfileSources(profileSources) ? (
+                            <div className="drama-field-hint-row" style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
+                                <small>{describeLookProfileSources(profileSources)}</small>
+                                <Button
+                                    size="small"
+                                    type="link"
+                                    onClick={() => {
+                                        void navigator.clipboard.writeText(lookProfileJson).then(
+                                            () => message.success("已复制造型档案 JSON，可粘贴到画布角色卡的「角色造型档案」"),
+                                            () => message.error("复制失败，请检查浏览器剪贴板权限"),
+                                        );
+                                    }}
+                                >
+                                    复制造型档案
+                                </Button>
+                            </div>
+                        ) : null}
                     </Field>
                     <CastImageFields projectId={projectId} castId={cast.id} appearance={appearance} value={imageFields} disabled={busy} onChange={(patch) => setImageFields((current) => ({ ...current, ...patch }))} />
                     {isLook ? (
@@ -689,8 +710,29 @@ function CastEditor({
                 </div>
             </footer>
             {previewing && cast.imageResourceId ? <CanvasImagePreview storageKey={`resource:${cast.imageResourceId}`} alt={`${cast.lookName || cast.name} · ${kindLabel}参考图`} onClose={() => setPreviewing(false)} /> : null}
-            <ReferencePickerDialog open={wardrobeOpen} onClose={() => setWardrobeOpen(false)} prompt={appearance} onChange={setAppearance} variant="appearance" initialKind="wardrobe" />
-            <ReferencePickerDialog open={appearanceOpen} onClose={() => setAppearanceOpen(false)} prompt={appearance} onChange={setAppearance} variant={isLook ? "refine" : "appearance"} initialKind="appearance" />
+            <ReferencePickerDialog
+                open={wardrobeOpen}
+                onClose={() => setWardrobeOpen(false)}
+                prompt={appearance}
+                onChange={setAppearance}
+                variant="appearance"
+                initialKind="wardrobe"
+                onApplied={(selection) => {
+                    if (selection.kind === "wardrobe") setProfileSources((current) => applyLookProfileSource(current, { wardrobe: { lookId: selection.lookId, name: selection.name } }));
+                }}
+            />
+            <ReferencePickerDialog
+                open={appearanceOpen}
+                onClose={() => setAppearanceOpen(false)}
+                prompt={appearance}
+                onChange={setAppearance}
+                variant={isLook ? "refine" : "appearance"}
+                initialKind="appearance"
+                onApplied={(selection) => {
+                    if (selection.kind !== "appearance") return;
+                    setProfileSources((current) => applyLookProfileSource(current, isLook ? { refine: { entryIds: selection.entryIds, sourceName: selection.name } } : { role: { entryIds: selection.entryIds, cardName: selection.name } }));
+                }}
+            />
         </div>
     );
 }

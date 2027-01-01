@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -22,6 +23,22 @@ func validateDramaCastText(value, label string, limit int, required bool) error 
 		return BadAuthRequest(fmt.Sprintf("%s最多 %d 字", label, limit))
 	}
 	return nil
+}
+
+// normalizeLookProfileJSON 只校验并 trim 前端生成的角色造型档案，原样保留字段与格式，不解析内部结构。
+func normalizeLookProfileJSON(raw string) (string, error) {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return "", nil
+	}
+	if len(value) > 32768 {
+		return "", BadAuthRequest("造型档案过大（最多 32768 字节）")
+	}
+	var object map[string]any
+	if err := json.Unmarshal([]byte(value), &object); err != nil || object == nil {
+		return "", BadAuthRequest("造型档案 JSON 无效")
+	}
+	return value, nil
 }
 
 // 同一组可清空字段供基础设定、造型和无副作用的预览使用。
@@ -76,6 +93,11 @@ func (s *Service) CreateDramaCast(userID, projectID string, req CreateDramaCastR
 	if _, err := applyDramaCastImageFields(&cast, &req.ImagePrompt, &req.ImageStyleID, &req.ImageStyleName, &req.ImageStylePrompt); err != nil {
 		return model.DramaCast{}, err
 	}
+	lookProfile, err := normalizeLookProfileJSON(req.LookProfileJSON)
+	if err != nil {
+		return model.DramaCast{}, err
+	}
+	cast.LookProfileJSON = lookProfile
 	casts, err := s.repo.DramaCasts(project.ID)
 	if err != nil {
 		return model.DramaCast{}, err

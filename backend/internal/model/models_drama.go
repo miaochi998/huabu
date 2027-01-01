@@ -109,6 +109,8 @@ type DramaCast struct {
 	Description string `json:"description" gorm:"type:text"`
 	Appearance  string `json:"appearance" gorm:"type:text"`
 	ImagePrompt string `json:"imagePrompt" gorm:"type:text"`
+	// LookProfileJSON 是结构化角色造型档案（JSON 字符串，来自妆造间/女性之美），不参与定妆提示词，仅存储透出。
+	LookProfileJSON string `json:"lookProfileJson,omitempty" gorm:"type:text"`
 	// 三个画风字段全空时继承作品画风；造型与基础设定分别选择。
 	ImageStyleID     string `json:"imageStyleId" gorm:"size:64"`
 	ImageStyleName   string `json:"imageStyleName" gorm:"size:120"`
