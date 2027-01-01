@@ -4,7 +4,7 @@ import { InputNumber } from "antd";
 import { AppModal } from "@/components/ui/product/app-modal";
 import { Tooltip } from "@/components/ui/base/tooltip";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowUp, ChevronDown, ChevronUp, FileText, ImagePlus, Layers3, LayoutGrid, LayoutList, LoaderCircle, Maximize2, Music2, Video, X, PenLine, SquareMousePointer } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronUp, FileText, ImagePlus, Layers3, LayoutGrid, LayoutList, LoaderCircle, Maximize2, Music2, Video, X, PenLine, SquareMousePointer, UserRoundPen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 
@@ -66,6 +66,7 @@ import { ConnectedReferenceShelf, ReferenceToolsPopover } from "./canvas-node-pr
 import { PromptModalResizeHandle, PromptResizeHandle, clampExpandedModalSize, clampPromptHeight, estimatePromptContentHeight, promptEditorBounds } from "./canvas-node-prompt-resize";
 import { audioConfigPatch, buildNodeConfig, defaultMode, modeDisplayName, promptPlaceholder, videoConfigPatch } from "./canvas-node-prompt-config";
 import { workspaceTeamId } from "@/lib/workspace-routes";
+import { resourceIdFromStorageKey } from "@/services/api/resources";
 
 export { buildNodeConfig } from "./canvas-node-prompt-config";
 
@@ -119,6 +120,39 @@ export function expandedPromptPopupContainer(trigger: HTMLElement) {
     return trigger.closest<HTMLElement>(".ant-modal") ?? document.body;
 }
 
+/** 从画布路由（含 /teams/:teamId 前缀）解析当前画布 id；非画布路由返回空串。 */
+export function canvasIdFromPathname(pathname: string) {
+    const normalized = pathname.replace(/^\/teams\/[^/]+(?=\/|$)/, "") || "/";
+    const match = /^\/canvas\/([^/]+)(?:\/|$)/.exec(normalized);
+    if (!match) return "";
+    try {
+        return decodeURIComponent(match[1]);
+    } catch {
+        return match[1];
+    }
+}
+
+/** 画布编辑页把 /canvas/:id 的 id 作为 projectId 传给面板；优先取路由里的当前画布 id，兜底用 props。 */
+export function resolveCharacterStudioCanvasId(projectId: string, pathname: string) {
+    return canvasIdFromPathname(pathname) || projectId || "";
+}
+
+/** 人物角色创作 · 画布带入链接契约：from=canvas&canvasId&resourceId&name（name 为空回退「画布图片」）。 */
+export function buildCanvasCharacterStudioUrl(input: { canvasId: string; resourceId: string; name?: string }) {
+    const name = input.name || "画布图片";
+    return `/character-studio?from=canvas&canvasId=${encodeURIComponent(input.canvasId)}&resourceId=${encodeURIComponent(input.resourceId)}&name=${encodeURIComponent(name)}`;
+}
+
+/** 画布节点带入人物角色创作的入口 URL：仅图片节点且 storageKey 能解析出资源 id 时返回链接。 */
+export function characterStudioCanvasEntryUrl(input: { nodeType: string; storageKey?: string; title?: string; projectId: string; pathname: string }) {
+    if (input.nodeType !== CanvasNodeType.Image) return "";
+    const resourceId = resourceIdFromStorageKey(input.storageKey);
+    if (!resourceId) return "";
+    const canvasId = resolveCharacterStudioCanvasId(input.projectId, input.pathname);
+    if (!canvasId) return "";
+    return buildCanvasCharacterStudioUrl({ canvasId, resourceId, name: input.title });
+}
+
 export function CanvasNodePromptPanel({
     projectId,
     node,
@@ -158,6 +192,8 @@ export function CanvasNodePromptPanel({
     node = { ...node, metadata: canonicalGenerationMetadata(node, mode) };
     const hasTextContent = node.type === CanvasNodeType.Text && Boolean(node.metadata?.content?.trim());
     const hasImageContent = node.type === CanvasNodeType.Image && Boolean(node.metadata?.content);
+    // 仅图片节点且能解析到资源时带入人物角色创作；生成中或无 storageKey 的图片节点不显示入口。
+    const characterStudioUrl = characterStudioCanvasEntryUrl({ nodeType: node.type, storageKey: node.metadata?.storageKey, title: node.title, projectId, pathname: typeof window === "undefined" ? "" : window.location.pathname });
     const savedPrompt = nodeGenerationPrompt(node);
     const [prompt, setPrompt] = useState(savedPrompt);
     const promptRef = useRef(savedPrompt);
@@ -650,6 +686,14 @@ export function CanvasNodePromptPanel({
                         <button type="button" className="canvas-node-composer-header-action is-labeled" onClick={() => setReferenceOpen(true)} aria-label="画面参考">
                             <LayoutGrid />
                             <span>参考</span>
+                        </button>
+                    </Tooltip>
+                ) : null}
+                {!expanded && characterStudioUrl ? (
+                    <Tooltip title="带入人物角色创作：把这张图片带到人物角色创作里生成设定图">
+                        <button type="button" className="canvas-node-composer-header-action is-labeled" onClick={() => window.open(characterStudioUrl, "_blank", "noopener,noreferrer")} aria-label="带入人物角色创作">
+                            <UserRoundPen aria-hidden />
+                            <span>带入人物角色创作</span>
                         </button>
                     </Tooltip>
                 ) : null}

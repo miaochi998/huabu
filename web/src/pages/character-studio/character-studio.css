@@ -1,7 +1,7 @@
 /* 人物角色创作（/character-studio）。
    页面只组合全站 token：表面与文字来自 --user-*，选中态来自 --control-selected-*，状态色沿用既有语义 token。 */
 
-:is(.cs-shell, .cs-picker-root, .cs-menu-panel, .cs-preview-modal) {
+:is(.cs-shell, .cs-picker-root, .cs-menu-panel, .cs-preview-modal, .cs-dialog-body) {
     --cs-panel: var(--user-surface);
     --cs-muted: var(--user-surface-muted);
     --cs-hover: var(--user-surface-hover);
@@ -1471,6 +1471,46 @@
     justify-content: space-between;
     gap: var(--space-2);
 }
+.cs-result-next {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+}
+.cs-result-target {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.cs-result-target-chip {
+    height: 24px;
+    padding: 0 8px;
+    border: 1px solid var(--cs-line);
+    border-radius: var(--r-full);
+    background: transparent;
+    color: var(--cs-ink-2);
+    font-size: var(--fs-label);
+    cursor: pointer;
+}
+.cs-result-target-chip.is-active {
+    border-color: var(--cs-select-line);
+    background: var(--cs-select-bg);
+    color: var(--cs-select-fg);
+}
+.cs-ref-source {
+    align-self: flex-start;
+    padding: 1px 6px;
+    border-radius: var(--r-full);
+    background: var(--cs-select-bg);
+    color: var(--cs-select-fg);
+    font-size: 10px;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+.cs-context-banner {
+    flex: 0 0 auto;
+}
 
 /* ---------- 方案 / 角色菜单 ---------- */
 .cs-menu-panel {
@@ -1566,6 +1606,15 @@
     align-items: center;
     gap: 2px;
 }
+.cs-menu-foot {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--cs-line);
+}
+.cs-menu-foot a {
+    text-decoration: none;
+}
 .cs-role-cover {
     display: grid;
     flex: 0 0 auto;
@@ -1645,6 +1694,91 @@
     border-color: var(--cs-select-line);
     background: var(--cs-select-bg);
     color: var(--cs-select-fg);
+}
+
+/* ---------- 结果下一步弹窗 ---------- */
+.cs-dialog-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+.cs-dialog-body .cs-modal-form {
+    padding-top: 0;
+}
+.cs-dialog-body .cs-hint {
+    margin: 0;
+    color: var(--cs-ink-2);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+}
+.cs-dialog-state {
+    padding: var(--space-3);
+    border-radius: var(--r-md);
+    background: var(--cs-muted);
+    color: var(--cs-ink-2);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+}
+.cs-field-select {
+    width: 100%;
+    height: 36px;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--cs-line);
+    border-radius: var(--r-md);
+    background: var(--cs-panel);
+    color: var(--cs-ink);
+    font-size: var(--fs-ui);
+}
+.cs-field-select:focus-visible {
+    outline: 2px solid var(--cs-select-line);
+    outline-offset: 1px;
+}
+.cs-choice-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 280px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+    scrollbar-width: thin;
+}
+.cs-choice-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    width: 100%;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--cs-line);
+    border-radius: var(--r-md);
+    background: var(--cs-panel);
+    color: var(--cs-ink);
+    text-align: left;
+    cursor: pointer;
+}
+.cs-choice-item strong {
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.cs-choice-item span {
+    color: var(--cs-ink-2);
+    font-size: var(--fs-label);
+}
+.cs-choice-item.is-active {
+    border-color: var(--cs-select-line);
+    background: var(--cs-select-bg);
+    color: var(--cs-select-fg);
+}
+.cs-choice-item.is-active span {
+    color: inherit;
+    opacity: 0.8;
+}
+.cs-choice-item:disabled {
+    opacity: 0.6;
+    cursor: default;
 }
 
 /* ---------- 可访问性 ---------- */

@@ -1,9 +1,11 @@
 import { Button } from "antd";
-import { Check, Clock3, Copy, Download, ImageOff, Loader2, Save, TriangleAlert } from "lucide-react";
+import { Check, Clapperboard, Clock3, Copy, Download, ImageOff, Loader2, Save, Send, TriangleAlert, UsersRound } from "lucide-react";
+import { useState } from "react";
 
 import { cn } from "@/lib/utils";
 import { workbenchParameterSummary } from "@/pages/workbench/workbench-batches";
 
+import { resourceIdFromOutput } from "../generation";
 import type { CharacterGenerationResult, CharacterResultOutput, CharacterResultStatus } from "../types";
 import { AssetThumb } from "./AssetThumb";
 
@@ -13,6 +15,9 @@ export type ResultGalleryProps = {
     onDownload: (result: CharacterGenerationResult, output: CharacterResultOutput, index: number) => void;
     onCopyPrompt: (prompt: string) => void;
     onSaveRole: (result: CharacterGenerationResult) => void;
+    onMakeVideo?: (result: CharacterGenerationResult, output: CharacterResultOutput) => void;
+    onSendToCanvas?: (result: CharacterGenerationResult, output: CharacterResultOutput) => void;
+    onUseForDrama?: (result: CharacterGenerationResult, output: CharacterResultOutput) => void;
 };
 
 function statusLabel(status: CharacterResultStatus, stage?: string): string {
@@ -45,19 +50,31 @@ function ResultCard({
     onDownload,
     onCopyPrompt,
     onSaveRole,
+    onMakeVideo,
+    onSendToCanvas,
+    onUseForDrama,
 }: {
     result: CharacterGenerationResult;
     onPreview: ResultGalleryProps["onPreview"];
     onDownload: ResultGalleryProps["onDownload"];
     onCopyPrompt: ResultGalleryProps["onCopyPrompt"];
     onSaveRole: ResultGalleryProps["onSaveRole"];
+    onMakeVideo: ResultGalleryProps["onMakeVideo"];
+    onSendToCanvas: ResultGalleryProps["onSendToCanvas"];
+    onUseForDrama: ResultGalleryProps["onUseForDrama"];
 }) {
     const active = isActive(result.status);
     const succeeded = result.status === "succeeded";
     const chips = workbenchParameterSummary("image", result.parameters, result.count);
     const outputs = result.outputs;
+    const [targetIndex, setTargetIndex] = useState<number | null>(null);
     const placeholderCount = active ? Math.max(1, outputs.length || result.count) : 0;
     const hasResource = outputs.some((output) => Boolean(output.resourceId || /\/resources\//.test(output.url)));
+    const usableOutputs = outputs.map((output, index) => ({ output, index })).filter(({ output }) => Boolean(output.resourceId || output.url));
+    const activeOutput = usableOutputs.find((entry) => entry.index === targetIndex) || usableOutputs[0];
+    const activeResourceId = activeOutput ? resourceIdFromOutput(activeOutput.output) : "";
+    const nextStepDisabled = !activeOutput || !activeResourceId;
+    const nextStepTitle = !activeOutput ? "没有可用的结果图片" : !activeResourceId ? "未解析到结果图的资源编号，暂时不可用" : "";
     const slotSummary = result.slots.map((ref, index) => `图${index + 1} ${ref.name}${ref.angleLabel ? `（${ref.angleLabel}${ref.variant === "depth" ? "·深度图" : ""}）` : ""}`);
     return (
         <article className={cn("cs-result-card", `is-${result.status}`)} data-status={result.status}>
@@ -158,22 +175,72 @@ function ResultCard({
                     <Copy aria-hidden />
                     复制提示词
                 </button>
-                <Button
-                    type="primary"
-                    size="small"
-                    icon={<Save className="cs-icon" />}
-                    disabled={!succeeded || !outputs.length}
-                    onClick={() => onSaveRole(result)}
-                    title={!succeeded ? "生成完成后可保存为人物角色" : !hasResource ? "未解析到结果资源，暂时无法保存为人物角色" : "用当前方案与结果图保存为人物角色资产"}
-                >
-                    保存为人物角色
-                </Button>
+                <div className="cs-result-next">
+                    {succeeded && usableOutputs.length > 1 ? (
+                        <div className="cs-result-target" role="radiogroup" aria-label="选择下一步使用的图片">
+                            {usableOutputs.map(({ index }) => (
+                                <button
+                                    key={index}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={activeOutput?.index === index}
+                                    aria-pressed={activeOutput?.index === index}
+                                    className={cn("cs-result-target-chip", activeOutput?.index === index && "is-active")}
+                                    onClick={() => setTargetIndex(index)}
+                                >
+                                    结果 {index + 1}
+                                </button>
+                            ))}
+                        </div>
+                    ) : null}
+                    {succeeded && activeOutput ? (
+                        <>
+                            <Button
+                                size="small"
+                                icon={<Clapperboard className="cs-icon" />}
+                                disabled={nextStepDisabled || !onMakeVideo}
+                                title={nextStepTitle || "把这张结果图带到视频工作台作为首帧"}
+                                onClick={() => onMakeVideo?.(result, activeOutput.output)}
+                            >
+                                做成视频
+                            </Button>
+                            <Button
+                                size="small"
+                                icon={<Send className="cs-icon" />}
+                                disabled={nextStepDisabled || !onSendToCanvas}
+                                title={nextStepTitle || "把这张结果图登记为素材并发送到画布"}
+                                onClick={() => onSendToCanvas?.(result, activeOutput.output)}
+                            >
+                                发送到画布
+                            </Button>
+                            <Button
+                                size="small"
+                                icon={<UsersRound className="cs-icon" />}
+                                disabled={nextStepDisabled || !onUseForDrama}
+                                title={nextStepTitle || "把这张结果图回填为短剧角色参考图"}
+                                onClick={() => onUseForDrama?.(result, activeOutput.output)}
+                            >
+                                用于短剧角色
+                            </Button>
+                        </>
+                    ) : null}
+                    <Button
+                        type="primary"
+                        size="small"
+                        icon={<Save className="cs-icon" />}
+                        disabled={!succeeded || !outputs.length}
+                        onClick={() => onSaveRole(result)}
+                        title={!succeeded ? "生成完成后可保存为人物角色" : !hasResource ? "未解析到结果资源，暂时无法保存为人物角色" : "用当前方案与结果图保存为人物角色资产"}
+                    >
+                        保存为人物角色
+                    </Button>
+                </div>
             </footer>
         </article>
     );
 }
 
-export function ResultGallery({ results, onPreview, onDownload, onCopyPrompt, onSaveRole }: ResultGalleryProps) {
+export function ResultGallery({ results, onPreview, onDownload, onCopyPrompt, onSaveRole, onMakeVideo, onSendToCanvas, onUseForDrama }: ResultGalleryProps) {
     const outputCount = results.reduce((sum, result) => sum + (result.status === "succeeded" ? result.outputs.length : 0), 0);
     return (
         <section className="cs-results" aria-label="生成结果">
@@ -184,7 +251,17 @@ export function ResultGallery({ results, onPreview, onDownload, onCopyPrompt, on
             {results.length ? (
                 <div className="cs-results-list">
                     {results.map((result) => (
-                        <ResultCard key={result.id} result={result} onPreview={onPreview} onDownload={onDownload} onCopyPrompt={onCopyPrompt} onSaveRole={onSaveRole} />
+                        <ResultCard
+                            key={result.id}
+                            result={result}
+                            onPreview={onPreview}
+                            onDownload={onDownload}
+                            onCopyPrompt={onCopyPrompt}
+                            onSaveRole={onSaveRole}
+                            onMakeVideo={onMakeVideo}
+                            onSendToCanvas={onSendToCanvas}
+                            onUseForDrama={onUseForDrama}
+                        />
                     ))}
                 </div>
             ) : (

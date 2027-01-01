@@ -51,6 +51,7 @@ function ReferenceCard({
                 <strong className="cs-ref-name" title={reference.name}>
                     {reference.name}
                 </strong>
+                {reference.lib === "external" ? <span className="cs-ref-source">来自画布</span> : null}
                 <span className="cs-ref-meta" title={reference.subtitle || ""}>
                     {tags || reference.subtitle || reference.assetId}
                 </span>

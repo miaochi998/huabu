@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { App, Button, Input, Select } from "antd";
-import { Shirt, Sparkles } from "lucide-react";
+import { Shirt, Sparkles, UserRoundPen } from "lucide-react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { ReferencePickerDialog } from "@/components/reference/ReferencePickerDialog";
@@ -9,6 +9,12 @@ import { createDramaCast, type DramaCast, type DramaCastKind } from "@/services/
 import { CAST_KIND_LABEL } from "../drama-shared";
 import { CastImageFields, type CastImageFieldsValue } from "./cast-image-fields";
 import { castCategories, CastCategoryInput } from "./cast-category";
+
+/** 人物角色创作 · 短剧入口链接契约：from=drama&projectId&castName[&castId]。 */
+export function buildDramaCharacterStudioUrl(input: { projectId: string; castName?: string; castId?: string }) {
+    const base = `/character-studio?from=drama&projectId=${encodeURIComponent(input.projectId)}&castName=${encodeURIComponent(input.castName || "")}`;
+    return input.castId ? `${base}&castId=${encodeURIComponent(input.castId)}` : base;
+}
 
 export function CastCreateDialog({
     projectId,
@@ -124,6 +130,14 @@ export function CastCreateDialog({
                         />
                     </label>
                     <CastImageFields projectId={projectId} appearance={appearance} value={imageFields} disabled={create.isPending} onChange={(patch) => setImageFields((current) => ({ ...current, ...patch }))} />
+                    {kind === "character" ? (
+                        <div className="drama-field-hint-row" style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
+                            <Button size="small" type="link" icon={<UserRoundPen className="size-3.5" />} href={buildDramaCharacterStudioUrl({ projectId, castName: name })} target="_blank" rel="noopener noreferrer" aria-label="去人物角色创作">
+                                去人物角色创作
+                            </Button>
+                            <small>带上当前名称到人物角色创作，直接生成角色设定图。</small>
+                        </div>
+                    ) : null}
                 </div>
             </AppModal>
             <ReferencePickerDialog open={wardrobeOpen} onClose={() => setWardrobeOpen(false)} prompt={appearance} onChange={setAppearance} variant="appearance" initialKind="wardrobe" />

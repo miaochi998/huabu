@@ -75,6 +75,7 @@ const CreatePage = workspaceRoutePages.create;
 const EcommercePage = workspaceRoutePages.ecommerce;
 const ImageWorkbenchPage = workspaceRoutePages.imageWorkbench;
 const CharacterStudioPage = preloadableLazy(() => import("@/pages/character-studio/character-studio-page"));
+const CharacterRolesPage = preloadableLazy(() => import("@/pages/character-roles"));
 const MediaParsePage = workspaceRoutePages.mediaParse;
 const VideoWorkbenchPage = workspaceRoutePages.videoWorkbench;
 const NotFound = preloadableLazy(() => import("@/pages/not-found"));
@@ -233,6 +234,14 @@ const routes: RouteObject[] = [
                 element: (
                     <RequireAuth>
                         <RequireFeature feature="imageWorkbenchEnabled">{deferred(<CharacterStudioPage />)}</RequireFeature>
+                    </RequireAuth>
+                ),
+            },
+            {
+                path: "/character-roles",
+                element: (
+                    <RequireAuth>
+                        <RequireFeature feature="imageWorkbenchEnabled">{deferred(<CharacterRolesPage />)}</RequireFeature>
                     </RequireAuth>
                 ),
             },

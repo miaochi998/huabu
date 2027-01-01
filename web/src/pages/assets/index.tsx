@@ -5,7 +5,7 @@ import { readFileAsDataUrl, readImageMeta, formatBytes } from "@/lib/image-utils
 import { uploadMediaFile } from "@/services/file-storage";
 import { exportAssets, readAssetPackage } from "./asset-transfer";
 import { WorkspacePage, CollectionGrid, PaginationBar } from "@/components/layout/workspace-page";
-import { Trash2, RotateCcw, Plus, Images, FolderOpen, FileUp, Upload, Download, MoreHorizontal, LayoutGrid, FolderPlus, PencilLine, AlertTriangle, ShieldCheck, ChevronDown, ListChecks, ListFilter } from "lucide-react";
+import { Trash2, RotateCcw, Plus, Images, FolderOpen, FileUp, Upload, Download, MoreHorizontal, LayoutGrid, FolderPlus, PencilLine, AlertTriangle, ShieldCheck, ChevronDown, ListChecks, ListFilter, UserRoundPen } from "lucide-react";
 import { ListSearchInput } from "@/components/ui/base/list-search-input";
 import { CollectionToolbar } from "@/components/layout/collection-toolbar";
 import { Select } from "@/components/ui/base/select";
@@ -759,6 +759,9 @@ export default function AssetsPage() {
                                     </Button>
                                     <Button icon={<Images />} onClick={() => setBatchUploadOpen(true)}>
                                         {t("library.assets.page.uploadImages")}
+                                    </Button>
+                                    <Button icon={<UserRoundPen />} onClick={() => navigate("/character-roles")}>
+                                        人物角色
                                     </Button>
                                     {arkEnabled ? (
                                         <Button icon={<ShieldCheck />} onClick={() => navigate("/settings?section=ark-assets")}>

@@ -2,6 +2,7 @@
  * 人物角色创作 · 生成任务边界。
  *
  * - 参考图：静态目录图 → fetch → blob → uploadResourceFile 转为当前用户资源；同一 URL 在同一用户下复用 resourceId。
+ *   外部带入（lib=external）已是用户资源，直接复用 assetId/resourceId，不重复上传。
  * - 路由：与生图工作台一致（逻辑模型/系统渠道 → createWorkbenchTask；自定义渠道 → prepareBackendGenerationTask + createGenerationTask）。
  * - 结果：复用生图工作台的 workbenchTaskOutputs 解析 resultJson / previewUrl。
  * 不硬编码任何模型名、渠道或价格。
@@ -19,6 +20,7 @@ import { createWorkbenchTask } from "@/services/api/workbench";
 import { logicalModelIDForConfig, modelOptionName, resolveModelChannel, resolveModelRequestConfig, type AiConfig } from "@/stores/use-config-store";
 
 import type { CharacterSlotKind, SelectedReference } from "./catalog";
+import { isExternalReference } from "./external-reference";
 import { buildCharacterImageParameters, getCharacterModelSupport, referenceCountIssue } from "./model-support";
 
 const referenceUploadCache = new Map<string, string>();
@@ -90,7 +92,8 @@ export type UploadedReference = {
 export type ReferenceUploadResult = { ok: true; uploaded: UploadedReference[] } | { ok: false; error: string };
 
 /**
- * 并行上传全部参考图；任一失败即整体失败（调用方不得提交生成）。
+ * 并行上传全部参考图；外部带入（lib=external 且 assetId 合法）已经是资源，直接复用 resourceId。
+ * 任一失败即整体失败（调用方不得提交生成）。
  * 返回失败详情而不是抛出，便于页面展示明确错误。
  */
 export async function uploadCharacterReferences(refs: readonly SelectedReference[], onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<ReferenceUploadResult> {
@@ -103,7 +106,7 @@ export async function uploadCharacterReferences(refs: readonly SelectedReference
         refs.map(async (ref, index) => {
             try {
                 if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-                const resourceId = await uploadCharacterReference(ref.imageUrl, ref.slot, index, signal);
+                const resourceId = isExternalReference(ref) ? ref.assetId : await uploadCharacterReference(ref.imageUrl, ref.slot, index, signal);
                 uploaded[index] = { ref, resourceId };
             } catch (error) {
                 if (signal?.aborted) {

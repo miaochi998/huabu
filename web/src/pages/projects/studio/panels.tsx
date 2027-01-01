@@ -27,6 +27,7 @@ import {
     Link2,
     Shirt,
     Trash2,
+    UserRoundPen,
     X,
 } from "lucide-react";
 
@@ -78,7 +79,7 @@ import { CastLibraryPicker } from "./cast-library-picker";
 import { CastBatchVoiceDialog, CastVoiceField, CastVoicePreview } from "./cast-voice";
 import { CastLooks } from "./cast-looks";
 import { CastImageFields, type CastImageFieldsValue } from "./cast-image-fields";
-import { CastCreateDialog } from "./cast-create-dialog";
+import { CastCreateDialog, buildDramaCharacterStudioUrl } from "./cast-create-dialog";
 import { castCategories, CastCategoryInput } from "./cast-category";
 import { CastProjectImport } from "./cast-project-import";
 import { DramaSettingsSchemes } from "./settings-schemes";
@@ -564,6 +565,18 @@ function CastEditor({
                         <Button className="drama-editor-wide" icon={<Brush className="size-4" />} loading={canvasOpening} onClick={onOpenCanvas}>
                             在画布中精修
                         </Button>
+                        {isCharacter ? (
+                            <Button
+                                className="drama-editor-wide"
+                                icon={<UserRoundPen className="size-4" />}
+                                href={buildDramaCharacterStudioUrl({ projectId, castName: cast.name, castId: cast.id })}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label="去人物角色创作"
+                            >
+                                去人物角色创作
+                            </Button>
+                        ) : null}
                     </div>
                     {libraryOpen ? <CastLibraryPicker open={libraryOpen} cast={cast} onClose={() => setLibraryOpen(false)} onPick={adoptLibraryImage} /> : null}
                     <input

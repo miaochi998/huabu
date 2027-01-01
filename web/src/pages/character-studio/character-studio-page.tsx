@@ -1,5 +1,6 @@
 import { App, Button, Input } from "antd";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router";
 
 import { WorkspacePage } from "@/components/layout/workspace-page";
 import { AntTooltip as Tooltip } from "@/components/ui/base/tooltip/ant-tooltip";
@@ -15,19 +16,28 @@ import { quoteModel } from "@/services/api/logical-models";
 import { resourceStorageKey } from "@/services/api/resources";
 import { isGenerationTaskTerminalError, queryGenerationTask, waitForGenerationTask } from "@/services/api/task-center";
 import { useConfigStore, useEffectiveConfig, logicalModelIDForConfig, modelDisplayName, modelOptionName, resolveModelChannel, resolveModelRequestConfig, selectableModelsByCapability, type AiConfig } from "@/stores/use-config-store";
+import { flushAssetStorePersistence, useAssetStore } from "@/stores/use-asset-store";
+import { useModelCatalogStore } from "@/stores/use-model-catalog-store";
 import { useUserStore } from "@/stores/use-user-store";
+import { saveRemoteUserDataNow } from "@/services/user-data-sync";
 
-import { countBySlot, createSelectedReference, orderReferences, SLOT_LABELS, switchPoseVariant, type CharacterSlotKind, type SelectedReference, type StudioAsset } from "./catalog";
+import { countBySlot, orderReferences, SLOT_LABELS, switchPoseVariant, type CharacterSlotKind, type SelectedReference, type StudioAsset } from "./catalog";
+import { CanvasHandoffModal, type CanvasHandoffTarget } from "./components/CanvasHandoffModal";
+import { DramaCastModal, type DramaCastTarget } from "./components/DramaCastModal";
 import { ResourcePickerDrawer, type AddReferenceResult } from "./components/ResourcePickerDrawer";
 import { ResultGallery } from "./components/ResultGallery";
 import { RecipeMenu, RoleMenu } from "./components/LibraryMenus";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { SlotBoard } from "./components/SlotBoard";
+import { parseCharacterStudioSearchParams, withoutSearchParam } from "./deep-link";
+import { createExternalReference } from "./external-reference";
 import { buildCharacterTaskRequest, characterOutputsFromTask, resourceIdFromOutput, resourceIdsFromOutputs, submitCharacterTask, uploadCharacterReferences, type CharacterOutput } from "./generation";
 import { addReferenceBlockReason, getCharacterModelSupport, referenceCountIssue } from "./model-support";
 import { composeCharacterPrompt, resolveCharacterDescription } from "./prompt-compose";
 import { DEFAULT_CUSTOM_PROMPT, isDefaultCharacterDescription, type CharacterLanguage } from "./presets";
 import { createRecipeSnapshot, parseRecipe, serializeRecipe } from "./recipe";
+import { restoreRecipeReferences } from "./recipe-restore";
+import { buildCharacterResultImageAsset, characterCanvasHandoffPath, characterResultAssetTitle, resolveCharacterResultImageMeta } from "./result-handoff";
 import type { CharacterGenerationResult } from "./types";
 import { useCharacterCatalog } from "./use-character-catalog";
 import "./character-studio.css";
@@ -55,13 +65,27 @@ function copyText(text: string): Promise<void> {
     return Promise.reject(new Error("当前环境不支持剪贴板"));
 }
 
+type ResultNextTarget = {
+    resourceId: string;
+    title: string;
+    resultLabel: string;
+    result: CharacterGenerationResult;
+    output: CharacterOutput;
+};
+
 export default function CharacterStudioPage() {
     const { message } = App.useApp();
+    const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
+    const modelCatalogStatus = useModelCatalogStore((state) => state.status);
     const config = useEffectiveConfig();
     const updateConfig = useConfigStore((state) => state.updateConfig);
     const isAiConfigReady = useConfigStore((state) => state.isAiConfigReady);
     const creditsEnabled = useUserStore((state) => state.features.creditsEnabled);
     const catalog = useCharacterCatalog();
+    const deepLink = useMemo(() => parseCharacterStudioSearchParams(searchParams), [searchParams]);
+    const handledCanvasLinkRef = useRef("");
+    const handledRoleLinkRef = useRef("");
 
     const models = useMemo(() => selectableModelsByCapability(config, "image"), [config]);
     const configuredModel = config.imageModel || config.model;
@@ -136,6 +160,28 @@ export default function CharacterStudioPage() {
         referencesRef.current = next;
         setReferences(next);
     }, []);
+
+    // ---------- URL 带入（画布外部参考 / 短剧上下文 / 人物角色方案） ----------
+    const catalogResolved = models.length > 0 || modelCatalogStatus === "ready" || modelCatalogStatus === "error";
+    useEffect(() => {
+        const canvasLink = deepLink.canvas;
+        if (!canvasLink || !catalogResolved) return;
+        const key = `${canvasLink.canvasId}|${canvasLink.resourceIds.join(",")}|${canvasLink.name}`;
+        if (handledCanvasLinkRef.current === key) return;
+        handledCanvasLinkRef.current = key;
+        let added = 0;
+        const failures: string[] = [];
+        for (const resourceId of canvasLink.resourceIds) {
+            const ref = createExternalReference(resourceId, canvasLink.name);
+            if (!ref) continue;
+            const result = handleAddReference(ref);
+            if (result.ok) added += 1;
+            else failures.push(`${ref.name}：${result.reason}`);
+        }
+        if (added) message.success(`已从画布带入 ${added} 张参考图，可在「人物」槽位查看`);
+        if (failures.length) message.warning(`部分画布参考图未加入：${failures.join("；")}`);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [deepLink.canvas, catalogResolved, handleAddReference, message]);
 
     // ---------- 提示词与设置 ----------
     const [language, setLanguage] = useState<CharacterLanguage>("zh");
@@ -563,15 +609,18 @@ export default function CharacterStudioPage() {
         }
     };
 
-    const handleLoadRecipe = async (recipe: CharacterRecipe) => {
-        const parsed = parseRecipe(recipe.recipeJson);
+    /** 方案与人物角色共用的 recipe 恢复流程；title 用于提示，例如「方案「黑金晚宴」」。 */
+    const applyRecipeJson = async (recipeJson: string, options: { title: string; recipe?: CharacterRecipe }): Promise<boolean> => {
+        const parsed = parseRecipe(recipeJson);
         if (!parsed.ok) {
-            message.error(`方案无法载入：${parsed.error}`);
-            return;
+            message.error(`${options.title}无法载入：${parsed.error}`);
+            return false;
         }
         const snapshot = parsed.recipe;
         const libIds = new Set<string>();
         for (const ref of snapshot.slots) {
+            // external（画布带入）不依赖资源目录，直接用 recipe 保存的字段重建，不能去 ensureLibrary。
+            if (ref.lib === "external") continue;
             libIds.add(ref.lib);
             if (ref.slot === "pose") {
                 libIds.add("poses");
@@ -589,24 +638,9 @@ export default function CharacterStudioPage() {
                 }
             }),
         );
-        const rebuilt: SelectedReference[] = [];
-        const usedUids = new Set<string>();
-        let missing = parsed.skipped;
-        for (const ref of snapshot.slots) {
-            const asset = assetMaps.get(ref.lib)?.get(ref.assetId);
-            const poseLine = ref.slot === "pose" ? assetMaps.get("poses")?.get(ref.assetId) : undefined;
-            const poseDepth = ref.slot === "pose" ? assetMaps.get("depths")?.get(ref.assetId) : undefined;
-            const displayAsset = ref.slot === "pose" ? (ref.variant === "depth" ? poseDepth : poseLine) : asset;
-            if (!displayAsset) {
-                missing += 1;
-                continue;
-            }
-            const paired = ref.slot === "pose" ? (displayAsset === poseLine ? poseDepth : poseLine) : undefined;
-            const uid = usedUids.has(ref.uid) ? `${ref.uid}:${rebuilt.length}` : ref.uid;
-            usedUids.add(uid);
-            rebuilt.push(createSelectedReference(displayAsset, ref.angle, paired && paired.id === displayAsset.id ? paired : undefined, uid));
-            // 保持方案中的线稿/深度选择（createSelectedReference 以资产本身为准，ref.variant 与 displayAsset 一致）。
-        }
+        const restored = restoreRecipeReferences(snapshot.slots, (lib, assetId) => assetMaps.get(lib)?.get(assetId), parsed.skipped);
+        const rebuilt = restored.references;
+        const missing = restored.missing;
         referencesRef.current = rebuilt;
         setReferences(rebuilt);
         setStyleId(snapshot.styleId);
@@ -635,9 +669,14 @@ export default function CharacterStudioPage() {
         } else {
             setPromptEdited(false);
         }
-        setActiveRecipe({ id: recipe.id, name: recipe.name });
-        if (missing > 0) message.warning(`已载入方案「${recipe.name}」，其中 ${missing} 个参考素材在当前资源目录中不存在，已忽略`);
-        else message.success(`已载入方案「${recipe.name}」`);
+        setActiveRecipe(options.recipe ? { id: options.recipe.id, name: options.recipe.name } : null);
+        if (missing > 0) message.warning(`已载入${options.title}，其中 ${missing} 个参考素材在当前资源目录中不存在，已忽略`);
+        else message.success(`已载入${options.title}`);
+        return true;
+    };
+
+    const handleLoadRecipe = async (recipe: CharacterRecipe) => {
+        await applyRecipeJson(recipe.recipeJson, { title: `方案「${recipe.name}」`, recipe });
     };
 
     const handleDeleteRecipe = async (recipe: CharacterRecipe) => {
@@ -677,6 +716,39 @@ export default function CharacterStudioPage() {
         void loadRecipes();
         void loadRoles();
     }, [loadRecipes, loadRoles]);
+
+    // ?role=<roleId>：角色列表加载完成后按与「载入方案」相同的流程恢复 recipe，并清掉 role 参数避免刷新反复载入。
+    useEffect(() => {
+        const roleId = deepLink.roleId;
+        if (!roleId || rolesLoading) return;
+        if (handledRoleLinkRef.current === roleId) return;
+        handledRoleLinkRef.current = roleId;
+        const clearRoleParam = () => {
+            const next = withoutSearchParam(searchParams, "role");
+            if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true });
+        };
+        if (rolesError) {
+            message.error(`人物角色载入失败：${rolesError}`);
+            clearRoleParam();
+            return;
+        }
+        const role = roles.find((item) => item.id === roleId);
+        if (!role) {
+            message.error("未找到该人物角色，可能已被删除");
+            clearRoleParam();
+            return;
+        }
+        void (async () => {
+            try {
+                await applyRecipeJson(role.recipeJson, { title: `人物角色「${role.name}」` });
+            } catch (error) {
+                message.error(errorMessage(error, "人物角色载入失败"));
+            } finally {
+                clearRoleParam();
+            }
+        })();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [deepLink.roleId, roles, rolesError, rolesLoading, searchParams, setSearchParams]);
 
     const openRoleModal = (result: CharacterGenerationResult) => {
         const ids = resourceIdsFromOutputs(result.outputs);
@@ -778,6 +850,107 @@ export default function CharacterStudioPage() {
             .catch(() => message.warning("复制失败，请手动选中提示词复制"));
     };
 
+    // ---------- 结果卡「下一步」 ----------
+    const [canvasTarget, setCanvasTarget] = useState<ResultNextTarget | null>(null);
+    const [canvasSending, setCanvasSending] = useState(false);
+    const [canvasError, setCanvasError] = useState("");
+    const [dramaTarget, setDramaTarget] = useState<ResultNextTarget | null>(null);
+
+    const resultOutputLabel = (result: CharacterGenerationResult, output: CharacterOutput): string => {
+        const index = result.outputs.indexOf(output);
+        return `结果 ${index >= 0 ? index + 1 : 1}`;
+    };
+
+    const handleMakeVideo = (_result: CharacterGenerationResult, output: CharacterOutput) => {
+        const resourceId = resourceIdFromOutput(output);
+        if (!resourceId) {
+            message.warning("未解析到结果图的资源编号，暂时无法做成视频");
+            return;
+        }
+        navigate(`/toolbox/video?ref=${encodeURIComponent(resourceId)}`);
+    };
+
+    const openCanvasSend = (result: CharacterGenerationResult, output: CharacterOutput) => {
+        const resourceId = resourceIdFromOutput(output);
+        if (!resourceId) {
+            message.warning("未解析到结果图的资源编号，暂时无法发送到画布");
+            return;
+        }
+        setCanvasError("");
+        setCanvasTarget({
+            resourceId,
+            title: characterResultAssetTitle(new Date(result.createdAt)),
+            resultLabel: resultOutputLabel(result, output),
+            result,
+            output,
+        });
+    };
+
+    const openDramaSend = (result: CharacterGenerationResult, output: CharacterOutput) => {
+        const resourceId = resourceIdFromOutput(output);
+        if (!resourceId) {
+            message.warning("未解析到结果图的资源编号，暂时无法用于短剧角色");
+            return;
+        }
+        setDramaTarget({
+            resourceId,
+            title: characterResultAssetTitle(new Date(result.createdAt)),
+            resultLabel: resultOutputLabel(result, output),
+            result,
+            output,
+        });
+    };
+
+    /** 保证结果图已登记为本机素材并持久化（登录时同时同步到云端）后才允许跳转画布。 */
+    const ensureResultAssetForHandoff = async (target: ResultNextTarget): Promise<string> => {
+        const storageKey = `resource:${target.resourceId}`;
+        const existing = useAssetStore.getState().assets.find((asset) => asset.kind === "image" && asset.data.storageKey === storageKey);
+        let assetId: string;
+        if (existing) {
+            assetId = existing.id;
+        } else {
+            const meta = await resolveCharacterResultImageMeta(target.resourceId, target.output.mimeType);
+            const input = buildCharacterResultImageAsset({
+                resourceId: target.resourceId,
+                title: target.title,
+                width: meta.width,
+                height: meta.height,
+                bytes: meta.bytes,
+                mimeType: meta.mimeType,
+                resultId: target.result.id,
+                ...(target.result.taskId ? { taskId: target.result.taskId } : {}),
+            });
+            assetId = useAssetStore.getState().addAsset(input);
+        }
+        await flushAssetStorePersistence();
+        if (useUserStore.getState().user?.id) {
+            try {
+                await saveRemoteUserDataNow([]);
+            } catch (error) {
+                throw new Error(`结果图已写入本机素材库，但同步到云端失败：${errorMessage(error, "请检查网络后重试")}`);
+            }
+        }
+        return assetId;
+    };
+
+    const handleCanvasSend = async (canvasId: string | null) => {
+        if (!canvasTarget || canvasSending) return;
+        setCanvasSending(true);
+        setCanvasError("");
+        try {
+            const assetId = await ensureResultAssetForHandoff(canvasTarget);
+            const path = characterCanvasHandoffPath(assetId, canvasId);
+            setCanvasTarget(null);
+            navigate(path);
+        } catch (error) {
+            const text = errorMessage(error, "发送到画布失败");
+            setCanvasError(text);
+            message.error(text);
+        } finally {
+            setCanvasSending(false);
+        }
+    };
+
     const activeClassSummary = useMemo(() => orderedRefs.map((ref) => `${SLOT_LABELS[ref.slot].zh}·${ref.name}`).join(" / "), [orderedRefs]);
 
     return (
@@ -804,6 +977,12 @@ export default function CharacterStudioPage() {
                     </div>
                 </header>
 
+                {deepLink.drama ? (
+                    <div className="cs-banner is-info cs-context-banner" role="status">
+                        <span>从短剧带入：角色 {deepLink.drama.castName}；生成完成后可在结果卡点击「用于短剧角色」回填。</span>
+                    </div>
+                ) : null}
+
                 <div className="cs-body">
                     <div className="cs-left">
                         <SlotBoard
@@ -827,6 +1006,9 @@ export default function CharacterStudioPage() {
                             onDownload={(result, output, index) => void handleDownload(result, output, index)}
                             onCopyPrompt={handleCopyPrompt}
                             onSaveRole={openRoleModal}
+                            onMakeVideo={handleMakeVideo}
+                            onSendToCanvas={openCanvasSend}
+                            onUseForDrama={openDramaSend}
                         />
                     </div>
 
@@ -955,6 +1137,21 @@ export default function CharacterStudioPage() {
                     </div>
                 ) : null}
             </AppModal>
+
+            <CanvasHandoffModal
+                open={Boolean(canvasTarget)}
+                target={canvasTarget}
+                busy={canvasSending}
+                error={canvasError}
+                onCancel={() => {
+                    if (canvasSending) return;
+                    setCanvasTarget(null);
+                    setCanvasError("");
+                }}
+                onSend={(canvasId) => void handleCanvasSend(canvasId)}
+            />
+
+            <DramaCastModal open={Boolean(dramaTarget)} target={dramaTarget} context={deepLink.drama} onCancel={() => setDramaTarget(null)} />
         </WorkspacePage>
     );
 }

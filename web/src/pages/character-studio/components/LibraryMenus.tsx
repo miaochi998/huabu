@@ -1,6 +1,7 @@
 import { Popover } from "antd";
 import { FolderOpen, RefreshCw, Save, Trash2, UsersRound } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router";
 
 import { resourceFileUrl } from "@/services/api/resources";
 import type { CharacterRecipe, CharacterRole } from "@/services/api/character-studio";
@@ -160,6 +161,11 @@ export function RoleMenu({ roles, loading, error, onReload, onDelete, onPreview 
                     })}
                 </ul>
             )}
+            <footer className="cs-menu-foot">
+                <Link to="/character-roles" className="cs-text-button" onClick={() => setOpen(false)}>
+                    管理全部人物角色
+                </Link>
+            </footer>
         </div>
     );
     return (

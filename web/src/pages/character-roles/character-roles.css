@@ -1,0 +1,593 @@
+/* 人物角色资产库（/character-roles）。
+   页面只组合全站用户端 token；弹窗内容类统一 cr- 前缀，不覆盖 AntD 全局规则。 */
+
+.character-roles-page .cr-count {
+    display: inline-flex;
+    height: 20px;
+    align-items: center;
+    border-radius: var(--r-sm);
+    background: var(--user-surface-muted);
+    padding: 0 var(--space-2);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    font-weight: 500;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.character-roles-page .cr-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+    gap: var(--space-4);
+    min-width: 0;
+}
+
+.character-roles-page .cr-card {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-2xl);
+    background: var(--user-surface);
+    transition:
+        border-color var(--motion-dur-base) var(--motion-ease-out),
+        box-shadow var(--motion-dur-base) var(--motion-ease-out);
+}
+
+.character-roles-page .cr-card:hover,
+.character-roles-page .cr-card:focus-within {
+    border-color: var(--user-border-strong);
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--user-ink) 8%, transparent);
+}
+
+.character-roles-page .cr-card-cover {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    padding: 0;
+    border: 0;
+    background: var(--user-surface-muted);
+    cursor: pointer;
+    overflow: hidden;
+}
+
+.character-roles-page .cr-card-cover:focus-visible {
+    outline: 2px solid var(--workspace-accent, var(--primary));
+    outline-offset: -2px;
+}
+
+.character-roles-page .cr-card-cover-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform var(--motion-dur-base) var(--motion-ease-out);
+}
+
+.character-roles-page .cr-card-cover:hover .cr-card-cover-image {
+    transform: scale(1.02);
+}
+
+.character-roles-page .cr-card-cover-fallback,
+.character-roles-page .cr-card-cover-empty {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+}
+
+.character-roles-page .cr-card-body {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+}
+
+.character-roles-page .cr-card-name {
+    margin: 0;
+    overflow: hidden;
+    color: var(--user-ink);
+    font-size: var(--fs-body);
+    font-weight: 600;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.character-roles-page .cr-card-meta {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+}
+
+.character-roles-page .cr-card-meta-row {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+}
+
+.character-roles-page .cr-card-meta-row dt {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--user-ink-muted);
+}
+
+.character-roles-page .cr-meta-icon {
+    width: 12px;
+    height: 12px;
+}
+
+.character-roles-page .cr-card-meta-row dd {
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--user-ink);
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.character-roles-page .cr-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: auto;
+    padding-top: var(--space-2);
+}
+
+.character-roles-page .cr-card-actions .cr-card-more {
+    margin-left: auto;
+}
+
+.cr-image-fallback {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    text-align: center;
+}
+
+/* ---------- 详情弹窗 ---------- */
+.cr-detail-modal .cr-detail {
+    display: flex;
+    max-height: min(70vh, 760px);
+    flex-direction: column;
+    gap: var(--space-5);
+    overflow-y: auto;
+    padding-right: 2px;
+    scrollbar-width: thin;
+}
+
+.cr-detail-head {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+
+.cr-detail-headline {
+    min-width: 0;
+}
+
+.cr-detail-eyebrow {
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+}
+
+.cr-detail-headline h2 {
+    margin: 2px 0 0;
+    color: var(--user-ink);
+    font-size: var(--fs-heading);
+    font-weight: 600;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.cr-detail-summary {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.cr-detail-section {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.cr-section-head {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+
+.cr-section-head h3 {
+    margin: 0;
+    color: var(--user-ink);
+    font-size: var(--fs-body);
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.cr-section-hint {
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+}
+
+.cr-detail-images {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr));
+    gap: var(--space-2);
+}
+
+.cr-detail-image {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-lg);
+    background: var(--user-surface-muted);
+    cursor: zoom-in;
+    transition: border-color var(--motion-dur-base) var(--motion-ease-out);
+}
+
+.cr-detail-image:hover {
+    border-color: var(--user-border-strong);
+}
+
+.cr-detail-image:focus-visible {
+    outline: 2px solid var(--workspace-accent, var(--primary));
+    outline-offset: 2px;
+}
+
+.cr-detail-image-el {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.cr-detail-image-fallback {
+    padding: var(--space-2);
+}
+
+.cr-main-badge,
+.cr-index-badge {
+    position: absolute;
+    left: var(--space-2);
+    bottom: var(--space-2);
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    padding: 1px 7px;
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+    pointer-events: none;
+}
+
+.cr-main-badge {
+    background: var(--primary);
+    color: var(--primary-foreground, #fff);
+    font-weight: 600;
+}
+
+.cr-index-badge {
+    background: color-mix(in srgb, #000 58%, transparent);
+    color: #fff;
+}
+
+.cr-prompt {
+    margin: 0;
+    max-height: 220px;
+    overflow-y: auto;
+    border-radius: var(--r-lg);
+    background: var(--user-surface-muted);
+    padding: var(--space-3);
+    color: var(--user-ink);
+    font-family: inherit;
+    font-size: var(--fs-ui);
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    scrollbar-width: thin;
+}
+
+.cr-custom-prompt {
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+}
+
+.cr-custom-prompt summary {
+    cursor: pointer;
+    line-height: 1.6;
+}
+
+.cr-custom-prompt summary:focus-visible {
+    outline: 2px solid var(--workspace-accent, var(--primary));
+    outline-offset: 2px;
+    border-radius: var(--r-sm);
+}
+
+.cr-custom-prompt .cr-prompt {
+    margin-top: var(--space-2);
+}
+
+.cr-facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr));
+    gap: var(--space-2);
+    margin: 0;
+}
+
+.cr-fact {
+    min-width: 0;
+    border-radius: var(--r-md);
+    background: var(--user-surface-muted);
+    padding: var(--space-2) var(--space-3);
+}
+
+.cr-fact dt {
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+}
+
+.cr-fact dd {
+    margin: 2px 0 0;
+    color: var(--user-ink);
+    font-size: var(--fs-ui);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.cr-fact dd.is-mono {
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: var(--fs-caption);
+}
+
+.cr-ref-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.cr-ref-item {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--space-2);
+    border: 1px solid var(--user-border);
+    border-radius: var(--r-md);
+    background: var(--user-surface);
+    padding: var(--space-2);
+}
+
+.cr-ref-thumb {
+    display: flex;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: var(--r-sm);
+    background: var(--user-surface-muted);
+    color: var(--user-ink-muted);
+    object-fit: cover;
+}
+
+.cr-ref-info {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.cr-ref-name {
+    overflow: hidden;
+    color: var(--user-ink);
+    font-size: var(--fs-ui);
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cr-ref-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.cr-ref-index {
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+}
+
+.cr-tag {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    background: var(--user-surface-muted);
+    padding: 1px 7px;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+.cr-params {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.cr-params-label {
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+}
+
+.cr-param-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.cr-param {
+    display: inline-flex;
+    max-width: 100%;
+    align-items: baseline;
+    gap: var(--space-1);
+    border-radius: var(--r-sm);
+    background: var(--user-surface-muted);
+    padding: 2px var(--space-2);
+    font-size: var(--fs-caption);
+    line-height: 1.6;
+}
+
+.cr-param strong {
+    color: var(--user-ink);
+    font-weight: 600;
+}
+
+.cr-param span {
+    color: var(--user-ink-muted);
+    overflow-wrap: anywhere;
+}
+
+.cr-empty-line {
+    margin: 0;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-ui);
+    line-height: 1.6;
+}
+
+.cr-note {
+    margin: 0;
+    border-radius: var(--r-md);
+    background: var(--user-surface-muted);
+    padding: var(--space-2) var(--space-3);
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+}
+
+.cr-warning {
+    margin: 0;
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--destructive) 10%, transparent);
+    padding: var(--space-2) var(--space-3);
+    color: var(--destructive);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+}
+
+/* ---------- 图片放大预览 ---------- */
+.cr-preview-modal .cr-preview-single {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--r-lg);
+    background: var(--user-surface-muted);
+    overflow: hidden;
+}
+
+.cr-preview-modal .cr-preview-single img {
+    display: block;
+    max-width: 100%;
+    max-height: min(72vh, 760px);
+    object-fit: contain;
+}
+
+/* ---------- 重命名弹窗 ---------- */
+.cr-rename-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.cr-rename-form label {
+    color: var(--user-ink);
+    font-size: var(--fs-ui);
+    font-weight: 500;
+}
+
+.cr-rename-hint {
+    margin: 0;
+    color: var(--user-ink-muted);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+}
+
+.cr-inline-error {
+    margin: 0;
+    color: var(--destructive);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+    .cr-detail-modal .cr-detail {
+        max-height: none;
+        padding-right: 0;
+    }
+
+    .cr-detail-image {
+        aspect-ratio: 4 / 3;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .character-roles-page .cr-card,
+    .character-roles-page .cr-card-cover-image,
+    .cr-detail-image {
+        transition: none;
+    }
+
+    .character-roles-page .cr-card-cover:hover .cr-card-cover-image {
+        transform: none;
+    }
+}
