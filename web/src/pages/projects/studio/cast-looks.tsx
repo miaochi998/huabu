@@ -41,6 +41,7 @@ function LookForm({ projectId, initial, submitting, onCancel, onSubmit }: { proj
     // 结构化角色造型档案：累积「妆造间整套 / 女性之美外观细化」来源，保存时随 lookProfileJson 持久化。
     const [profileSources, setProfileSources] = useState<LookProfileSources>(() => sourcesFromLookProfile(parseLookProfile(initial?.lookProfileJson)));
     const valid = name.trim() && appearance.trim();
+    const profileJson = stringifyLookProfile(buildLookProfile(profileSources, { name: name.trim(), appearance }));
     return (
         <div className="drama-look-form">
             <Input value={name} maxLength={60} placeholder="造型名，如 外门弟子、霸道总裁" aria-label="造型名" onChange={(event) => setName(event.target.value)} />
@@ -79,7 +80,8 @@ function LookForm({ projectId, initial, submitting, onCancel, onSubmit }: { proj
                             lookName: name.trim(),
                             appearance: appearance.trim(),
                             imagePrompt: (imageFields.imagePrompt || "").trim(),
-                            lookProfileJson: stringifyLookProfile(buildLookProfile(profileSources, { name: name.trim(), appearance })),
+                            // 仅在选用了两库来源时附带结构化档案；普通手填造型保持原请求体不变（向后兼容）。
+                            ...(profileJson ? { lookProfileJson: profileJson } : {}),
                             fromChapter: from ?? 0,
                             toChapter: to ?? 0,
                         })

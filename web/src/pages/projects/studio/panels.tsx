@@ -446,9 +446,11 @@ function CastEditor({
     const categoryDirty = !isLook && category.trim() !== (cast.category || "");
     const dirty = contentDirty || categoryDirty;
     const lookProfileJson = stringifyLookProfile(buildLookProfile(profileSources, { name, appearance }));
-    const fields = { ...(contentDirty ? { name, aliases, appearance, voiceInstructions, lookProfileJson, ...imageFields } : {}), ...(categoryDirty ? { category: category.trim() } : {}) };
+    // 只有存在两库来源时才附带结构化档案；纯手填角色/造型保持原请求体（向后兼容旧客户端与既有测试）。
+    const profileField = lookProfileJson ? { lookProfileJson } : {};
+    const fields = { ...(contentDirty ? { name, aliases, appearance, voiceInstructions, ...profileField, ...imageFields } : {}), ...(categoryDirty ? { category: category.trim() } : {}) };
     const saveFields = () =>
-        isLook ? updateDramaCastLook(projectId, cast.id, { lookName: name, appearance, lookProfileJson, ...imageFields, fromChapter: from || 0, toChapter: to || 0, restyleSegments: restyle }) : updateDramaCast(projectId, cast.id, fields);
+        isLook ? updateDramaCastLook(projectId, cast.id, { lookName: name, appearance, ...profileField, ...imageFields, fromChapter: from || 0, toChapter: to || 0, restyleSegments: restyle }) : updateDramaCast(projectId, cast.id, fields);
     const save = useMutation({
         mutationFn: async () => {
             await saveFields();
