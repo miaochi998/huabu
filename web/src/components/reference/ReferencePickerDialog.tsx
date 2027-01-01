@@ -97,7 +97,10 @@ export type ReferenceEmbedOptions = {
     mode?: "image" | "video";
 };
 
-export function referenceEmbedUrl(kind: ReferenceKind, { variant, mode = "image" }: ReferenceEmbedOptions) {
+/** 跨库快捷联动提示：由另一参考库的「去…」按钮触发，随 iframe URL 传给目标页做预筛。 */
+export type ReferenceLinkHint = { from?: "wardrobe" | "appearance"; scene?: string; gender?: string };
+
+export function referenceEmbedUrl(kind: ReferenceKind, { variant, mode = "image" }: ReferenceEmbedOptions, hint?: ReferenceLinkHint) {
     const base = baseFor(kind);
     const url = new URL(base.endsWith("/") ? base : `${base}/`, window.location.origin);
     url.searchParams.set("embed", "1");
@@ -111,11 +114,25 @@ export function referenceEmbedUrl(kind: ReferenceKind, { variant, mode = "image"
     }
     if (kind === "wardrobe") {
         url.searchParams.set("lang", "zh");
+        if (hint?.from === "appearance") {
+            url.searchParams.set("from", "appearance");
+            if (hint.scene) url.searchParams.set("scene", hint.scene);
+            if (hint.gender) url.searchParams.set("gender", hint.gender);
+        }
     }
     if (kind === "appearance") {
         // 外观助手只认 target=prompt|role|refine；短剧角色本体（appearance）→ role，造型外观细化（refine）→ refine。
-        url.searchParams.set("target", variant === "appearance" ? "role" : variant === "refine" ? "refine" : "prompt");
+        // 从妆造间「去外观助手补人物外观」跨库过来（from=wardrobe）时，外观文本作为造型细化追加，
+        // 角色本体/造型字段入口（variant=appearance/refine）用 refine；通用提示词入口仍用 prompt。
+        const crossFromWardrobe = hint?.from === "wardrobe";
+        const target = crossFromWardrobe && (variant === "appearance" || variant === "refine") ? "refine" : variant === "appearance" ? "role" : variant === "refine" ? "refine" : "prompt";
+        url.searchParams.set("target", target);
         url.searchParams.set("lang", "zh");
+        if (crossFromWardrobe) {
+            url.searchParams.set("from", "wardrobe");
+            if (hint.scene) url.searchParams.set("scene", hint.scene);
+            if (hint.gender) url.searchParams.set("gender", hint.gender);
+        }
     }
     return url.toString();
 }
@@ -159,6 +176,9 @@ export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant
     const timerRef = useRef<number | null>(null);
     const [undoState, setUndoState] = useState<UndoState | null>(null);
     const [activeKind, setActiveKind] = useState<ReferenceKind>(() => initialKind ?? "composition");
+    // 跨库快捷联动（外观助手 ⇄ 妆造助手）带来的一次性预筛提示；重新打开抽屉或手动切页签时清空。
+    const [wardrobeHint, setWardrobeHint] = useState<ReferenceLinkHint | null>(null);
+    const [appearanceHint, setAppearanceHint] = useState<ReferenceLinkHint | null>(null);
     promptRef.current = prompt;
     onChangeRef.current = onChange;
     onCloseRef.current = onClose;
@@ -170,13 +190,21 @@ export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant
             const start = initialKind ?? readLastKind();
             setActiveKind(start);
             rememberKind(start);
+            setWardrobeHint(null);
+            setAppearanceHint(null);
         }
         wasOpenRef.current = open;
     }, [open, initialKind]);
 
-    const embedSrc = useMemo(() => (typeof window === "undefined" ? "" : referenceEmbedUrl(activeKind, { variant, mode })), [activeKind, variant, mode]);
+    const embedSrc = useMemo(() => {
+        if (typeof window === "undefined") return "";
+        const hint = activeKind === "wardrobe" ? (wardrobeHint ?? undefined) : activeKind === "appearance" ? (appearanceHint ?? undefined) : undefined;
+        return referenceEmbedUrl(activeKind, { variant, mode }, hint);
+    }, [activeKind, variant, mode, wardrobeHint, appearanceHint]);
 
     const selectKind = (kind: ReferenceKind) => {
+        setWardrobeHint(null);
+        setAppearanceHint(null);
         if (kind === activeKind) return;
         setActiveKind(kind);
         rememberKind(kind);
@@ -189,8 +217,41 @@ export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant
             if (event.origin !== expectedOrigin) return;
             const frame = iframeRef.current;
             if (!frame || event.source !== frame.contentWindow) return;
-            const data = event.data as { type?: unknown; core?: unknown; text?: unknown; cardId?: unknown; name?: unknown; lookId?: unknown; kind?: unknown; entryIds?: unknown; cardName?: unknown } | null;
+            const data = event.data as {
+                type?: unknown;
+                core?: unknown;
+                text?: unknown;
+                cardId?: unknown;
+                name?: unknown;
+                lookId?: unknown;
+                kind?: unknown;
+                entryIds?: unknown;
+                cardName?: unknown;
+                scene?: unknown;
+                scenes?: unknown;
+                gender?: unknown;
+            } | null;
             if (!data) return;
+            // 跨库快捷联动：妆造间 →「去外观助手补人物外观」/ 外观助手 →「去妆造间配整套服装」。
+            // 只切换参考库并带一次性预筛提示，不修改当前提示词/外观字段。
+            if (data.type === "wardrobe:openAppearance") {
+                const scene = typeof data.scene === "string" ? data.scene.trim() : "";
+                const gender = data.gender === "女装" || data.gender === "男装" ? data.gender : "";
+                setWardrobeHint(null);
+                setAppearanceHint({ from: "wardrobe", scene, gender });
+                setActiveKind("appearance");
+                rememberKind("appearance");
+                return;
+            }
+            if (data.type === "appearance:openWardrobe") {
+                const scenes = Array.isArray(data.scenes) ? data.scenes.filter((item): item is string => typeof item === "string" && item.trim() !== "") : [];
+                const gender = data.gender === "女装" || data.gender === "男装" ? data.gender : "";
+                setAppearanceHint(null);
+                setWardrobeHint({ from: "appearance", scene: (scenes[0] ?? "").trim(), gender });
+                setActiveKind("wardrobe");
+                rememberKind("wardrobe");
+                return;
+            }
             const previousPrompt = promptRef.current;
             const cardId = typeof data.cardId === "string" ? data.cardId : "";
             const displayName = typeof data.name === "string" && data.name.trim() ? data.name.trim() : cardId;
