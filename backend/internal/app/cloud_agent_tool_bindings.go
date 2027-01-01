@@ -72,6 +72,10 @@ func cloudAgentToolHandlers() map[string]cloudAgentToolHandler {
 		agenttool.WorkspaceCanvasCreate:  {PagePreview: previewAgentCanvasCreate, PageWrite: applyAgentCanvasCreate},
 		agenttool.AdminChannelRead:       {Read: cloudAgentAdminChannelRead},
 		agenttool.AdminChannelUpdate:     {PagePreview: previewAgentChannelUpdate, PageWrite: applyAgentChannelUpdate},
+		agenttool.CharacterStudioSearch:  {Read: cloudAgentHandleCharacterStudioSearch},
+		agenttool.CharacterStudioDraft:   {Read: cloudAgentHandleCharacterStudioDraft},
+		agenttool.CharacterStudioModels:  {Read: cloudAgentHandleCharacterStudioModels},
+		agenttool.CharacterStudioPrefill: {Write: applyCloudAgentCharacterStudioPrefill, Preview: cloudAgentPreviewCharacterStudioPrefill},
 	}
 }
 

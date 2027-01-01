@@ -42,7 +42,7 @@ func agentSkillCatalogEntry(userID string, row repository.AgentSkillCatalogRow) 
 	return AgentSkillCatalogEntry{
 		SkillID: row.ID, Name: strings.TrimSpace(row.Name), Description: strings.TrimSpace(row.Description), Tag: row.Tag,
 		VersionID: row.CurrentVersionID, Version: row.VersionLabel, ContentHash: row.ContentHash, FileCount: row.FileCount,
-		SortWeight: row.SortWeight, Owned: row.OwnerID == userID, Installed: row.OwnerID == userID || row.Added, AgentMode: NormalizeSkillAgentMode(row.AgentMode),
+		SortWeight: row.SortWeight, Owned: row.OwnerID == userID, Installed: row.OwnerID == userID || row.Added || row.AutoAvailable, AgentMode: NormalizeSkillAgentMode(row.AgentMode),
 		UseCount: row.AgentUseCount, LastUsedAt: row.AgentLastUsedAt, InstalledAt: row.InstalledAt, AddedCount: row.InitialAddedCount,
 	}
 }

@@ -142,4 +142,36 @@ describe("Agent approval presentation", () => {
         expect(view.items).toHaveLength(1);
         expect(view.items[0]).toMatchObject({ operation: "update_drama_shot", nodeId: "shot-1", fields: ["对白", "动作"], details: ["对白：把长台词改成短句", longChange] });
     });
+
+    it("keeps character studio slot preview items with their summaries and details, never as canvas-node targets", () => {
+        // 人物角色方案预填的审批预览项若被当成未知 operation 丢掉，审批卡会退成通用兜底且看不到参考清单/最终提示词。
+        const view = agentApprovalPresentation({
+            call: { function: { name: "character_studio_prefill", arguments: "{}" } },
+            preview: {
+                kind: "character_studio_prefill",
+                title: "确认预填人物角色创作方案",
+                description: "小影准备把方案《黑金晚宴》保存到你的「我的方案」：1 张参考，不生成图片、不扣积分。",
+                items: [
+                    { operation: "character_studio_slot", nodeId: "slot-1", nodeTitle: "图1 人物：黑金晚宴", fields: ["人物"], details: ["短发 · 正脸", "角度：正脸"], summary: "图1 人物：portraits:f71f 短发 · 正脸" },
+                    { operation: "character_studio_slot", nodeTitle: "最终提示词", details: ["黑金晚宴歌姬，棚拍柔光"], summary: "最终提示词" },
+                ],
+            },
+        });
+        expect(view.source).toBe("server");
+        expect(view.kind).toBe("character_studio_prefill");
+        expect(view.title).toBe("确认预填人物角色创作方案");
+        expect(view.description).toContain("不生成图片、不扣积分");
+        expect(view.items).toHaveLength(2);
+        expect(view.items[0]).toMatchObject({
+            operation: "character_studio_slot",
+            nodeTitle: "图1 人物：黑金晚宴",
+            fields: ["人物"],
+            details: ["短发 · 正脸", "角度：正脸"],
+            summary: "图1 人物：portraits:f71f 短发 · 正脸",
+        });
+        expect(view.items[1]).toMatchObject({ operation: "character_studio_slot", nodeTitle: "最终提示词", details: ["黑金晚宴歌姬，棚拍柔光"], summary: "最终提示词" });
+        // 即使服务端误传了 nodeId，也不能变成「定位到画布节点」的按钮目标。
+        expect(view.items[0].nodeId).toBeUndefined();
+        expect(view.items[1].nodeId).toBeUndefined();
+    });
 });

@@ -201,6 +201,10 @@ const (
 	WorkspaceCanvasCreate  = "workspace_canvas_create"
 	AdminChannelRead       = "admin_channel_read"
 	AdminChannelUpdate     = "admin_channel_update"
+	CharacterStudioSearch  = "character_studio_search"
+	CharacterStudioDraft   = "character_studio_draft"
+	CharacterStudioModels  = "character_studio_models"
+	CharacterStudioPrefill = "character_studio_prefill"
 )
 
 var offsets = []string{"offset", "connectionOffset", "storyboardOffset"}
@@ -285,6 +289,13 @@ func policies() []Policy {
 		{Name: WorkspaceCanvasCreate, Kind: KindWrite, RequiresWorkspace: true, AlwaysApprove: true},
 		{Name: AdminChannelRead, Kind: KindRead, Cacheable: true, RequiresWorkspaceAdmin: true},
 		{Name: AdminChannelUpdate, Kind: KindWrite, RequiresWorkspaceAdmin: true, AlwaysApprove: true},
+		// 人物角色创作：检索/组装/查模型只读且不依赖画布（首页、工作区页、画布内均可暴露）；
+		// prefill 只写当前用户的「我的方案」，总是审批，且不使用 OutsideTransaction：
+		// 预览与写入都在检查点事务内，只能读内存目录快照，事务内不得发起网络/文件 I/O。
+		{Name: CharacterStudioSearch, Kind: KindRead, Cacheable: true, RequiresWorkspace: true, OutsideTransaction: true},
+		{Name: CharacterStudioDraft, Kind: KindRead, Cacheable: true, RequiresWorkspace: true, OutsideTransaction: true},
+		{Name: CharacterStudioModels, Kind: KindRead, Cacheable: true, RequiresWorkspace: true, OutsideTransaction: true},
+		{Name: CharacterStudioPrefill, Kind: KindWrite, RequiresWorkspace: true, AlwaysApprove: true},
 	}
 }
 

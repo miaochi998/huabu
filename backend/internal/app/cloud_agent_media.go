@@ -18,19 +18,19 @@ import (
 	"yingce/backend/internal/repository"
 )
 
-// The Agent uses the same public catalog as the composer, never a second routing policy.
-func (s *Service) cloudAgentModelList(userID string, intent *ModelRequestIntent) (any, error) {
+// cloudAgentModelCatalogItems 组装对 Agent 可见的公开模型条目（同源 ModelCatalog/PublicLogicalModels）。
+func (s *Service) cloudAgentModelCatalogItems(userID string, intent *ModelRequestIntent) ([]map[string]any, ModelCatalogSource, error) {
 	access, err := s.userGroupAccess(userID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	catalog, err := s.ModelCatalog(access, intent)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	logicalModels, err := s.PublicLogicalModels(access, intent)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	items := []map[string]any{}
 	for _, m := range logicalModels {
@@ -54,6 +54,15 @@ func (s *Service) cloudAgentModelList(userID string, intent *ModelRequestIntent)
 			}
 		}
 	}
+	return items, catalog.Source, nil
+}
+
+// The Agent uses the same public catalog as the composer, never a second routing policy.
+func (s *Service) cloudAgentModelList(userID string, intent *ModelRequestIntent) (any, error) {
+	items, source, err := s.cloudAgentModelCatalogItems(userID, intent)
+	if err != nil {
+		return nil, err
+	}
 	for _, item := range items {
 		selection := item["selection"].(map[string]any)
 		arguments := map[string]any{"mode": normalizeCapability(stringValue(item["capability"]))}
@@ -63,7 +72,7 @@ func (s *Service) cloudAgentModelList(userID string, intent *ModelRequestIntent)
 		item["generationArguments"] = arguments
 	}
 	return map[string]any{
-		"source": catalog.Source, "models": items, "intent": intent,
+		"source": source, "models": items, "intent": intent,
 		"pricingUnit":        "credits",
 		"pricingScale":       CreditScale,
 		"pricingGuidance":    "所有价格字段 unitPriceMicrocredits 和 Token 单价均为微积分；1 积分 = 1,000,000 微积分。优先使用每个价格档的 priceCredits，不要自行猜测或移动小数点。报价、预算和用户回复统一使用 priceCredits / 积分。",

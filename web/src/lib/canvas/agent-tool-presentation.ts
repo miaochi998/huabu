@@ -24,6 +24,10 @@ export const AGENT_TOOL_NAMES = [
     "canvas_preflight",
     "canvas_read_batch_table",
     "canvas_read_storyboard",
+    "character_studio_draft",
+    "character_studio_models",
+    "character_studio_prefill",
+    "character_studio_search",
     "drama_adopt_canvas_media",
     "drama_get_context",
     "drama_shot_read",
@@ -75,6 +79,12 @@ export const AGENT_TOOL_METADATA: Record<string, AgentToolMetadataEntry> = {
     workspace_form_action: { summary: ({ pending }) => (pending ? "准备操作页面控件" : "页面操作已获准"), failureMessage: "页面操作未获准" },
     workspace_page_control: { summary: ({ pending }) => (pending ? "定位页面控件" : "已请求操作当前页面"), failureMessage: "页面操作失败" },
     drama_model_list: { summary: ({ pending }) => (pending ? "查询作品可用模型" : "已读取作品模型目录"), failureMessage: "读取作品模型目录失败" },
+    // 人物角色创作：search/draft/models 只读；prefill 是写入（经审批只保存到当前用户的「我的方案」），不生成图片、不扣积分。
+    character_studio_search: { summary: ({ pending }) => (pending ? "查询人物角色资源" : "已检索人物角色资源"), failureMessage: "检索人物角色资源失败" },
+    character_studio_draft: { summary: ({ pending }) => (pending ? "准备人物角色方案" : "已校验并组装人物角色提示词"), failureMessage: "人物角色方案校验失败" },
+    character_studio_models: { summary: ({ pending }) => (pending ? "查询可用图片模型" : "已读取可用图片模型"), failureMessage: "读取可用图片模型失败" },
+    // prefill 非 pending 时可能是已批准，也可能是拒绝或未完成，文案保持中性，不宣称必然已保存。
+    character_studio_prefill: { summary: ({ pending }) => (pending ? "准备预填人物角色方案" : "人物角色方案已处理"), failureMessage: "预填人物角色方案未完成" },
     workspace_read: { summary: ({ pending }) => (pending ? "查询工作区" : "已查询工作区"), failureMessage: "查询工作区失败" },
     workspace_open: { summary: ({ pending }) => (pending ? "定位目标页面" : "已请求打开页面"), failureMessage: "打开页面失败" },
     workspace_canvas_create: { summary: ({ pending }) => (pending ? "准备新建个人画布" : "个人画布已创建"), failureMessage: "创建个人画布失败" },
@@ -181,8 +191,23 @@ export const AGENT_TOOL_METADATA: Record<string, AgentToolMetadataEntry> = {
 
 /** 画布上"读到清单"的只读工具：无像素，chip 必须是存在式。 */
 const AGENT_CANVAS_READ_TOOLS = new Set(["canvas_get_state", "canvas_list_node_types", "canvas_read_storyboard", "canvas_read_batch_table"]);
-/** 非画布信息的只读工具（模型、任务、技能、偏好）。`skills_load` 是历史事件名，保留兼容。 */
-const AGENT_INFO_READ_TOOLS = new Set(["model_list", "task_get", "skill_search", "skill_market_search", "skill_read_file", "skills_load", "agent_profile_read", "drama_get_context", "canvas_preflight", "memory_search", "mcp_list_tools"]);
+/** 非画布信息的只读工具（模型、任务、技能、偏好、人物角色资源）。`skills_load` 是历史事件名，保留兼容。 */
+const AGENT_INFO_READ_TOOLS = new Set([
+    "model_list",
+    "task_get",
+    "skill_search",
+    "skill_market_search",
+    "skill_read_file",
+    "skills_load",
+    "agent_profile_read",
+    "drama_get_context",
+    "canvas_preflight",
+    "memory_search",
+    "mcp_list_tools",
+    "character_studio_search",
+    "character_studio_draft",
+    "character_studio_models",
+]);
 const AGENT_VISION_TOOLS = new Set(["canvas_inspect_image"]);
 const AGENT_CREATE_TOOLS = new Set(["generate_media", "generate_media_batch", "canvas_build_board", "canvas_create_storyboard", "canvas_create_character", "image_annotation_render"]);
 const AGENT_OPERATE_TOOLS = new Set(["canvas_apply_ops", "canvas_arrange_nodes", "canvas_edit_storyboard", "canvas_edit_batch_table", "image_layer_split", "image_text_detect", "media_batch_control"]);
@@ -246,6 +271,7 @@ export function agentToolCategoryLabel(toolName: string, category: AgentToolCate
     if (toolName === "drama_shot_update") return "修改分镜";
     if (toolName === "drama_settings_update") return "修改制作参数";
     if (toolName === "drama_open_view") return "打开制作页面";
+    if (toolName === "character_studio_prefill") return "保存人物角色方案";
     if (category === "vision") return "查看画面";
     if (category === "read") return AGENT_CANVAS_READ_TOOLS.has(toolName) ? "读取清单" : "读取信息";
     if (category === "create") return "创建节点";

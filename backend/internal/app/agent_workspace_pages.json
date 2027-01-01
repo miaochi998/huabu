@@ -7,6 +7,7 @@
   "tasks": {"path":"/tasks","title":"任务中心","feature":"taskCenter","guide":"查看任务状态、失败原因和生成结果。","commands":{"taskForm":"打开新建任务表单"}},
   "image": {"path":"/toolbox/image","title":"生图工作台","feature":"imageWorkbench"},
   "video": {"path":"/toolbox/video","title":"视频工作台","feature":"videoWorkbench"},
+  "characterStudio": {"path":"/character-studio","title":"人物角色创作","feature":"imageWorkbench","guide":"在人物角色创作页按需选择人物、服饰、姿态、人物造型补充、环境与物件等参考素材，确认模型后由你点击生成。小影可用 character_studio_search 查询真实条目、character_studio_draft 组装并校验最终提示词、character_studio_prefill 经你确认把方案保存到「我的方案」；不会自动生成，也不会扣除积分。"},
   "skills": {"path":"/skills","title":"技能库"},
   "plugins": {"path":"/plugins","title":"插件中心","feature":"pluginCenter"},
   "eagle": {"path":"/plugins/eagle","title":"Eagle 素材库","feature":"pluginCenter"},

@@ -459,7 +459,58 @@ func cloudAgentAllToolSchemas() []map[string]any {
 		"restyleSegments": map[string]any{"type": "boolean", "description": "图片：让引用该设定、已生成的剧情段视频过期待重做，默认 false"},
 		"cascade":         map[string]any{"type": "boolean", "description": "视频：后续已生成的剧情段重新排队生成以保证衔接（会产生费用），默认 false"},
 	}, "nodeId")
+	// 人物角色创作：不依赖画布与技能是否启用；放在末尾以尽量保持既有工具前缀稳定。
+	add(agenttool.CharacterStudioSearch, "检索人物角色创作目录四类真实条目（人物/服饰/姿态/环境与物件）。query 空格分词全部匹配；facet 取返回 facets；无筛选只返回 overview。默认隐藏18+，仅用户本轮明确确认已满18岁后才可 includeAdult=true。只用返回的 lib/assetId/角度，不要编造，再用 character_studio_draft。", map[string]any{
+		"query":        str("关键词，空格分词全部匹配（中/英/日、类目、编号）"),
+		"slot":         map[string]any{"type": "string", "enum": []string{"person", "outfit", "pose", "detail", "scene"}, "description": "按槽位过滤"},
+		"library":      map[string]any{"type": "string", "enum": characterStudioLibraryIDs(), "description": "按库过滤；ghil:* 为 GHIL 分类伪库"},
+		"facet":        str("类目标签精确匹配，取值见返回 facets"),
+		"includeAdult": map[string]any{"type": "boolean", "description": "默认 false；仅用户明确确认已满18岁并要看18+时传 true"},
+		"limit":        map[string]any{"type": "integer", "minimum": 1, "maximum": 20, "description": "返回条数，默认8"},
+		"offset":       map[string]any{"type": "integer", "minimum": 0, "maximum": 1000, "description": "分页偏移，默认0"},
+	})
+	add(agenttool.CharacterStudioDraft, "只校验并组装人物角色方案，不生成、不保存、不扣积分。slots 用 search 返回的 lib+assetId（可带 angle/variant）；校验槽位上限、重复、角度与18+（adultConfirmed）。返回排序参考、parts、finalPrompt 与 recipe 预览；交付和预填必须逐字使用返回的 finalPrompt，不指定模型名。", characterStudioDraftSchemaProperties(false), "slots")
+	add(agenttool.CharacterStudioPrefill, "把方案只保存到当前用户「我的方案」，所有权限模式都先经用户审批；不生成图片、不扣积分、不写角色库/任务。参数同 draft，可加 name（≤120，默认小影方案·人物角色·时间）。批准后返回 recipeId 与 url /character-studio?recipeId=…，由用户打开载入、确认模型并点击生成。", characterStudioDraftSchemaProperties(true), "slots")
+	add(agenttool.CharacterStudioModels, "列出当前账号已启用且可用的图片模型、公开价格档与能力/参考上限（动态读取，不写死模型名）。仅用于回答模型/价格/能力；不要在 draft/prefill 写 model 字段，方案模型由用户在 /character-studio 页面确认。", map[string]any{})
 	return tools
+}
+
+func characterStudioLibraryIDs() []string {
+	return []string{
+		"poses", "depths", "costumes", "anime", "dynasties", "portraits", "expressions", "hair",
+		"scenes", "lights", "props", "furniture",
+		"ghil:hair", "ghil:hanfu", "ghil:marriage", "ghil:portrait-photo", "ghil:personal",
+	}
+}
+
+func characterStudioDraftSchemaProperties(includeName bool) map[string]any {
+	slotItem := map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"lib":     map[string]any{"type": "string", "enum": characterStudioLibraryIDs(), "description": "search 返回的库 ID"},
+			"assetId": map[string]any{"type": "string", "minLength": 1, "maxLength": 160, "description": "character_studio_search 返回的真实 id"},
+			"angle":   map[string]any{"type": "integer", "minimum": 0, "description": "角度下标，省略=0；不得超过该条目 angles 长度-1"},
+			"variant": map[string]any{"type": "string", "enum": []string{"line", "depth", "single", "ghil"}, "description": "可省略，按库固定：poses→line、depths→depth、ghil→ghil、其余→single；不一致报错"},
+		},
+		"required": []string{"lib", "assetId"}, "additionalProperties": false,
+	}
+	properties := map[string]any{
+		"slots":           map[string]any{"type": "array", "minItems": 1, "maxItems": 15, "description": "参考槽位，只接受 search 返回的真实 lib+assetId", "items": slotItem},
+		"customPrompt":    map[string]any{"type": "string", "maxLength": 4000, "description": "用户手写描述；留空或等于任一自动默认文案时按环境/光影自动选默认；用户文本逐字保留"},
+		"styleId":         map[string]any{"type": "string", "enum": []string{"keep", "studio", "street", "ecom", "film", "anime", "magazine", "concept", "sheet", "manga", "figurine", "cyber"}, "description": "可选风格；省略不追加"},
+		"shotId":          map[string]any{"type": "string", "enum": []string{"auto", "closeup", "half", "cowboy", "full", "lens85", "lens35", "low", "high"}, "description": "可选镜头；auto 或省略不追加"},
+		"negative":        map[string]any{"type": "string", "maxLength": 500, "description": "可选负向词；非空时追加 避免：…"},
+		"language":        map[string]any{"type": "string", "enum": []string{"zh", "en"}, "description": "默认 zh"},
+		"ratio":           map[string]any{"type": "string", "maxLength": 16, "description": "可选建议，如 1:1、3:4；省略交页面按模型处理"},
+		"quality":         map[string]any{"type": "string", "maxLength": 24, "description": "可选建议，以页面模型为准"},
+		"imageResolution": map[string]any{"type": "string", "maxLength": 24, "description": "可选建议，以页面模型为准"},
+		"count":           map[string]any{"type": "integer", "minimum": 1, "maximum": 4, "description": "建议生成张数，默认1"},
+		"adultConfirmed":  map[string]any{"type": "boolean", "description": "默认 false；所选资源含18+时必须用户本轮明确确认后传 true"},
+	}
+	if includeName {
+		properties["name"] = map[string]any{"type": "string", "maxLength": 120, "description": "可选方案名，≤120字；省略时生成默认名"}
+	}
+	return properties
 }
 
 // Explicit choices stay complete and exclusive. The intent tool may also omit

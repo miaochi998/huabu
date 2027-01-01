@@ -1091,7 +1091,9 @@ export function ApprovalPreviewItemView({ item, theme, onFocusNode }: { item: Re
                                         ? "创建场景"
                                         : item.operation === "previs_apply_patch"
                                           ? "修改场景"
-                                          : "生成";
+                                          : item.operation === "character_studio_slot"
+                                            ? "方案参考"
+                                            : "生成";
     const renderNode = (title: string | undefined, id: string | undefined, typeLabel: string | undefined, role: "source" | "target" | "node") => {
         if (!title) return null;
         const content = (
@@ -1100,7 +1102,7 @@ export function ApprovalPreviewItemView({ item, theme, onFocusNode }: { item: Re
                 {typeLabel ? <span className="canvas-agent-approval-node-type">{typeLabel}</span> : null}
             </>
         );
-        return id && onFocusNode && item.operation !== "update_drama_shot" ? (
+        return id && onFocusNode && item.operation !== "update_drama_shot" && item.operation !== "character_studio_slot" ? (
             <button type="button" className="canvas-agent-approval-node canvas-agent-approval-node-button" onClick={() => onFocusNode(id)} title="定位到画布节点">
                 {content}
             </button>

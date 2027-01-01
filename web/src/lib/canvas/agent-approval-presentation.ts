@@ -55,14 +55,15 @@ function operation(value: unknown): AgentApprovalPreviewOperation | null {
         value === "plan_step" ||
         value === "adopt_drama_media" ||
         value === "previs_scene_create" ||
-        value === "previs_apply_patch"
+        value === "previs_apply_patch" ||
+        value === "character_studio_slot"
         ? value
         : null;
 }
 
-/** 世界引擎审批项的 nodeId 是场景 ID，不是画布节点：不能当成「定位到画布节点」的目标。 */
-function isPrevisOperation(value: AgentApprovalPreviewOperation) {
-    return value === "previs_scene_create" || value === "previs_apply_patch";
+/** 世界引擎的 nodeId 是场景 ID，人物角色方案的审批项是参考/提示词而不是画布节点：都不能当成「定位到画布节点」的目标。 */
+function isNonCanvasTargetOperation(value: AgentApprovalPreviewOperation) {
+    return value === "previs_scene_create" || value === "previs_apply_patch" || value === "character_studio_slot";
 }
 
 function normalizeServerPreview(value: unknown): AgentApprovalPresentation | null {
@@ -77,7 +78,7 @@ function normalizeServerPreview(value: unknown): AgentApprovalPresentation | nul
         if (!item || !op || !summary) continue;
         items.push({
             operation: op,
-            nodeId: isPrevisOperation(op) ? undefined : text(item.nodeId, 120) || undefined,
+            nodeId: isNonCanvasTargetOperation(op) ? undefined : text(item.nodeId, 120) || undefined,
             nodeTitle: text(item.nodeTitle, 120) || undefined,
             resultTitle: text(item.resultTitle, 120) || undefined,
             nodeType: text(item.nodeType, 32) || undefined,

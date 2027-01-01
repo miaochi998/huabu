@@ -120,6 +120,11 @@ func TestCloudAgentSkillAuthorizationRejectsUninstalledSkills(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 管理员拥有的公开启用技能现在默认全员 Agent 可用；这里把作者降为普通用户，
+	// 保留「未手动加入的公开技能不可被固定/点名」这一授权语义的测试。
+	if err := db.Model(&model.User{}).Where("id = ?", "author").Update("role", model.UserRoleUser).Error; err != nil {
+		t.Fatal(err)
+	}
 	for _, test := range []struct {
 		name string
 		ids  []string
@@ -143,6 +148,23 @@ func TestCloudAgentSkillAuthorizationRejectsUninstalledSkills(t *testing.T) {
 	}
 	if _, err := s.CloudAgentSkillUsage("user"); err != nil {
 		t.Fatalf("ordinary user cannot read own skill usage: %v", err)
+	}
+}
+
+func TestCloudAgentSkillAuthorizationAdminPublicSkillAutoAvailable(t *testing.T) {
+	s, db, _, _ := creationTestService(t)
+	skillAdministratorFixture(t, db, "author")
+	public, err := s.CreateSkill("author", SkillMutationRequest{SkillName: "人物角色创作", Description: "人物角色资源检索与预填", Instruction: "# 人物角色创作\n\n步骤", Tag: "creative"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 成员没有手动加入（无 user_skill_states 记录），也能固定/点名管理员公开安装的技能。
+	pool, err := s.cloudAgentBuildSkillPool("user", "使用 @[skill:"+public.SkillID+"]", []string{public.SkillID})
+	if err != nil {
+		t.Fatalf("admin public skill should be auto available to member: %v", err)
+	}
+	if pool.Versions[public.SkillID] == "" || len(pool.Pinned) != 1 {
+		t.Fatalf("admin public skill missing from member skill pool: %+v", pool)
 	}
 }
 

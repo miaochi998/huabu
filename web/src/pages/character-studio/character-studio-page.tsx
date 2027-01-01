@@ -86,6 +86,7 @@ export default function CharacterStudioPage() {
     const deepLink = useMemo(() => parseCharacterStudioSearchParams(searchParams), [searchParams]);
     const handledCanvasLinkRef = useRef("");
     const handledRoleLinkRef = useRef("");
+    const handledRecipeLinkRef = useRef("");
 
     const models = useMemo(() => selectableModelsByCapability(config, "image"), [config]);
     const configuredModel = config.imageModel || config.model;
@@ -751,6 +752,48 @@ export default function CharacterStudioPage() {
         })();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [catalog.status, deepLink.roleId, roles, rolesError, rolesLoading, searchParams, setSearchParams]);
+
+    // ?recipeId=<recipeId>：方案列表加载完成且资源目录就绪后，按与「载入方案」相同的流程恢复 recipe，并清掉 recipeId 参数避免刷新反复载入。
+    // 与 ?role= 同时出现时 role 优先：丢弃 recipeId 参数、不载入方案，避免两个 effect 相互覆盖。
+    useEffect(() => {
+        const recipeId = deepLink.recipeId;
+        if (!recipeId) return;
+        const clearRecipeParam = () => {
+            const next = withoutSearchParam(searchParams, "recipeId");
+            if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true });
+        };
+        if (deepLink.roleId) {
+            handledRecipeLinkRef.current = recipeId;
+            clearRecipeParam();
+            return;
+        }
+        if (recipesLoading) return;
+        if (handledRecipeLinkRef.current === recipeId) return;
+        // 方案列表可能早于 /yizi manifest 返回；等资源目录就绪再查库重建参考，否则全部参考会被当成目录中不存在而丢弃。
+        if (catalog.status === "loading") return;
+        handledRecipeLinkRef.current = recipeId;
+        if (recipesError) {
+            message.error(`方案载入失败：${recipesError}`);
+            clearRecipeParam();
+            return;
+        }
+        const recipe = recipes.find((item) => item.id === recipeId);
+        if (!recipe) {
+            message.error("未找到该方案，可能已被删除");
+            clearRecipeParam();
+            return;
+        }
+        void (async () => {
+            try {
+                await applyRecipeJson(recipe.recipeJson, { title: `方案「${recipe.name}」`, recipe });
+            } catch (error) {
+                message.error(errorMessage(error, "方案载入失败"));
+            } finally {
+                clearRecipeParam();
+            }
+        })();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [catalog.status, deepLink.recipeId, deepLink.roleId, recipes, recipesError, recipesLoading, searchParams, setSearchParams]);
 
     const openRoleModal = (result: CharacterGenerationResult) => {
         const ids = resourceIdsFromOutputs(result.outputs);

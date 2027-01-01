@@ -25,6 +25,7 @@ type AgentSkillCatalogRow struct {
 	OwnerID           string     `gorm:"column:owner_id"`
 	InitialAddedCount int64      `gorm:"column:initial_added_count"`
 	Added             bool       `gorm:"column:added"`
+	AutoAvailable     bool       `gorm:"column:auto_available"`
 	AgentMode         string     `gorm:"column:agent_mode"`
 	AgentUseCount     int64      `gorm:"column:agent_use_count"`
 	AgentLastUsedAt   *time.Time `gorm:"column:agent_last_used_at"`
@@ -42,6 +43,7 @@ type SkillFilePathRow struct {
 const agentSkillCatalogColumns = "skills.id, skills.status, skills.name, skills.description, skills.tag, skills.current_version_id, skills.version_label, " +
 	"skills.content_hash, skills.file_count, skills.sort_weight, skills.owner_id, skills.initial_added_count, " +
 	"COALESCE(user_skill_states.added, false) AS added, " +
+	"CASE WHEN skills.is_private = false AND skills.status = 1 AND users.role = 'admin' THEN true ELSE false END AS auto_available, " +
 	"user_skill_states.agent_mode, COALESCE(user_skill_states.agent_use_count, 0) AS agent_use_count, " +
 	"user_skill_states.agent_last_used_at, user_skill_states.created_at AS installed_at"
 
@@ -61,8 +63,11 @@ func (r *Repository) AgentSkillCatalogRows(userID string) ([]AgentSkillCatalogRo
 func (r *Repository) installedAgentSkills(userID string) *gorm.DB {
 	return r.db.Model(&model.Skill{}).
 		Joins("LEFT JOIN user_skill_states ON user_skill_states.skill_id = skills.id AND user_skill_states.user_id = ?", userID).
+		Joins("LEFT JOIN users ON users.id = skills.owner_id").
 		Scopes(readableSkills).
-		Where("skills.owner_id = ? OR (user_skill_states.added = ? AND skills.is_private = ?)", userID, true, false)
+		// 管理员安装的公开启用技能默认全员 Agent 自动可用；用户自己的、手动加入的公开技能与既有口径保留。
+		Where("skills.owner_id = ? OR (user_skill_states.added = ? AND skills.is_private = ?) OR (skills.is_private = ? AND skills.status = ? AND users.role = ?)",
+			userID, true, false, false, model.SkillStatusEnabled, model.UserRoleAdmin)
 }
 
 func (r *Repository) AgentAutoSkillVersions(userID string, limit int) (map[string]string, error) {
@@ -94,6 +99,7 @@ func (r *Repository) AgentSkillCatalogRowsByIDs(userID string, ids []string) ([]
 	err := r.db.Model(&model.Skill{}).
 		Select(agentSkillCatalogColumns).
 		Joins("LEFT JOIN user_skill_states ON user_skill_states.skill_id = skills.id AND user_skill_states.user_id = ?", userID).
+		Joins("LEFT JOIN users ON users.id = skills.owner_id").
 		Scopes(readableSkills).Where("skills.id IN ?", ids).
 		Where("skills.owner_id = ? OR skills.is_private = ?", userID, false).
 		Scan(&rows).Error
@@ -113,6 +119,7 @@ func (r *Repository) MarketSkillCatalogRows(userID string, limit int) ([]AgentSk
 	err := r.db.Model(&model.Skill{}).
 		Select(agentSkillCatalogColumns).
 		Joins("LEFT JOIN user_skill_states ON user_skill_states.skill_id = skills.id AND user_skill_states.user_id = ?", userID).
+		Joins("LEFT JOIN users ON users.id = skills.owner_id").
 		Where("skills.status = ? AND skills.is_private = ? AND skills.owner_id <> ?", 1, false, userID).
 		Where("COALESCE(user_skill_states.added, ?) = ?", false, false).
 		Order("skills.sort_weight DESC").Order("skills.id ASC").

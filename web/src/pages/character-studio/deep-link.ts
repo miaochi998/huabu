@@ -4,9 +4,17 @@
  * - /character-studio?from=canvas&canvasId=<id>&resourceId=<rid>&name=<encoded>
  * - /character-studio?from=drama&projectId=<id>&castName=<encoded>&castId=<可选>
  * - /character-studio?role=<roleId>
+ * - /character-studio?recipeId=<recipeId>
  */
 
 import { EXTERNAL_REFERENCE_NAME, isValidCharacterResourceId } from "./external-reference";
+
+/** 方案 ID 由后端 newID 生成（32 位小写十六进制）；放宽到 URL 安全字符并限长，拒绝空白、路径分隔与控制字符。 */
+export const CHARACTER_RECIPE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function isValidCharacterRecipeId(value: unknown): value is string {
+    return typeof value === "string" && CHARACTER_RECIPE_ID_PATTERN.test(value);
+}
 
 export type CanvasStudioDeepLink = {
     canvasId: string;
@@ -24,6 +32,7 @@ export type CharacterStudioDeepLink = {
     canvas: CanvasStudioDeepLink | null;
     drama: DramaStudioDeepLink | null;
     roleId: string;
+    recipeId: string;
 };
 
 /** URLSearchParams 已经解过一次码；为兼容外部直接传编码串，这里再安全解一次并吞掉非法转义。 */
@@ -71,7 +80,8 @@ export function parseCharacterStudioSearchParams(searchParams: URLSearchParams):
     }
 
     const roleId = (searchParams.get("role") || "").trim();
-    return { canvas, drama, roleId };
+    const recipeId = (searchParams.get("recipeId") || "").trim();
+    return { canvas, drama, roleId, recipeId: isValidCharacterRecipeId(recipeId) ? recipeId : "" };
 }
 
 export function withoutSearchParam(searchParams: URLSearchParams, key: string): URLSearchParams {

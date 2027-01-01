@@ -67,7 +67,8 @@ export type AgentApprovalPreviewOperation =
     | "page_control"
     | "create_canvas"
     | "previs_scene_create"
-    | "previs_apply_patch";
+    | "previs_apply_patch"
+    | "character_studio_slot";
 
 export type AgentApprovalPreviewItem = {
     operation: AgentApprovalPreviewOperation;

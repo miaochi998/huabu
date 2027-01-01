@@ -59,5 +59,9 @@
   "drama_open_view",
   "drama_shot_read",
   "drama_shot_update",
-  "drama_adopt_canvas_media"
+  "drama_adopt_canvas_media",
+  "character_studio_search",
+  "character_studio_draft",
+  "character_studio_prefill",
+  "character_studio_models"
 ]

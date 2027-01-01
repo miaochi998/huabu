@@ -673,5 +673,242 @@
       }
     },
     "type": "function"
+  },
+  {
+    "function": {
+      "description": "检索人物角色创作目录四类真实条目（人物/服饰/姿态/环境与物件）。query 空格分词全部匹配；facet 取返回 facets；无筛选只返回 overview。默认隐藏18+，仅用户本轮明确确认已满18岁后才可 includeAdult=true。只用返回的 lib/assetId/角度，不要编造，再用 character_studio_draft。",
+      "name": "character_studio_search",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "facet": {
+            "description": "类目标签精确匹配，取值见返回 facets",
+            "type": "string"
+          },
+          "includeAdult": {
+            "description": "默认 false；仅用户明确确认已满18岁并要看18+时传 true",
+            "type": "boolean"
+          },
+          "library": {
+            "description": "按库过滤；ghil:* 为 GHIL 分类伪库",
+            "enum": [
+              "poses",
+              "depths",
+              "costumes",
+              "anime",
+              "dynasties",
+              "portraits",
+              "expressions",
+              "hair",
+              "scenes",
+              "lights",
+              "props",
+              "furniture",
+              "ghil:hair",
+              "ghil:hanfu",
+              "ghil:marriage",
+              "ghil:portrait-photo",
+              "ghil:personal"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "description": "返回条数，默认8",
+            "maximum": 20,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "offset": {
+            "description": "分页偏移，默认0",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "query": {
+            "description": "关键词，空格分词全部匹配（中/英/日、类目、编号）",
+            "type": "string"
+          },
+          "slot": {
+            "description": "按槽位过滤",
+            "enum": [
+              "person",
+              "outfit",
+              "pose",
+              "detail",
+              "scene"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "description": "只校验并组装人物角色方案，不生成、不保存、不扣积分。slots 用 search 返回的 lib+assetId（可带 angle/variant）；校验槽位上限、重复、角度与18+（adultConfirmed）。返回排序参考、parts、finalPrompt 与 recipe 预览；交付和预填必须逐字使用返回的 finalPrompt，不指定模型名。",
+      "name": "character_studio_draft",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "adultConfirmed": {
+            "description": "默认 false；所选资源含18+时必须用户本轮明确确认后传 true",
+            "type": "boolean"
+          },
+          "count": {
+            "description": "建议生成张数，默认1",
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "customPrompt": {
+            "description": "用户手写描述；留空或等于任一自动默认文案时按环境/光影自动选默认；用户文本逐字保留",
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "imageResolution": {
+            "description": "可选建议，以页面模型为准",
+            "maxLength": 24,
+            "type": "string"
+          },
+          "language": {
+            "description": "默认 zh",
+            "enum": [
+              "zh",
+              "en"
+            ],
+            "type": "string"
+          },
+          "negative": {
+            "description": "可选负向词；非空时追加 避免：…",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "quality": {
+            "description": "可选建议，以页面模型为准",
+            "maxLength": 24,
+            "type": "string"
+          },
+          "ratio": {
+            "description": "可选建议，如 1:1、3:4；省略交页面按模型处理",
+            "maxLength": 16,
+            "type": "string"
+          },
+          "shotId": {
+            "description": "可选镜头；auto 或省略不追加",
+            "enum": [
+              "auto",
+              "closeup",
+              "half",
+              "cowboy",
+              "full",
+              "lens85",
+              "lens35",
+              "low",
+              "high"
+            ],
+            "type": "string"
+          },
+          "slots": {
+            "description": "参考槽位，只接受 search 返回的真实 lib+assetId",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "angle": {
+                  "description": "角度下标，省略=0；不得超过该条目 angles 长度-1",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "assetId": {
+                  "description": "character_studio_search 返回的真实 id",
+                  "maxLength": 160,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "lib": {
+                  "description": "search 返回的库 ID",
+                  "enum": [
+                    "poses",
+                    "depths",
+                    "costumes",
+                    "anime",
+                    "dynasties",
+                    "portraits",
+                    "expressions",
+                    "hair",
+                    "scenes",
+                    "lights",
+                    "props",
+                    "furniture",
+                    "ghil:hair",
+                    "ghil:hanfu",
+                    "ghil:marriage",
+                    "ghil:portrait-photo",
+                    "ghil:personal"
+                  ],
+                  "type": "string"
+                },
+                "variant": {
+                  "description": "可省略，按库固定：poses→line、depths→depth、ghil→ghil、其余→single；不一致报错",
+                  "enum": [
+                    "line",
+                    "depth",
+                    "single",
+                    "ghil"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "lib",
+                "assetId"
+              ],
+              "type": "object"
+            },
+            "maxItems": 15,
+            "minItems": 1,
+            "type": "array"
+          },
+          "styleId": {
+            "description": "可选风格；省略不追加",
+            "enum": [
+              "keep",
+              "studio",
+              "street",
+              "ecom",
+              "film",
+              "anime",
+              "magazine",
+              "concept",
+              "sheet",
+              "manga",
+              "figurine",
+              "cyber"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "slots"
+        ],
+        "type": "object"
+      }
+    },
+    "type": "function"
+  },
+  {
+    "function": {
+      "description": "列出当前账号已启用且可用的图片模型、公开价格档与能力/参考上限（动态读取，不写死模型名）。仅用于回答模型/价格/能力；不要在 draft/prefill 写 model 字段，方案模型由用户在 /character-studio 页面确认。",
+      "name": "character_studio_models",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      }
+    },
+    "type": "function"
   }
 ]
