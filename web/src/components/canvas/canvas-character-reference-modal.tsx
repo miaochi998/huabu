@@ -13,6 +13,7 @@ import type { CanvasNodeData } from "@/types/canvas";
 import { fetchOfficialAssetReference } from "@/services/api/official-assets";
 import { CharacterStudioOutfitManager } from "@/components/canvas/character-outfit-bar";
 import { buildCharacterOutfitPersistence, parseCharacterOutfits, resolveActiveCharacterOutfit, type CharacterOutfit } from "@/components/canvas/character-outfits";
+import { previewLookProfileJson } from "@/lib/drama/look-profile";
 
 type Tab = "profile" | "visual" | "voice";
 type FieldKey = "role" | "aliases" | "appearance" | "physique" | "clothing" | "personality" | "props" | "consistencyPrompt" | "multiViewPrompt" | "voiceLanguage" | "voiceAge" | "voiceTimbre";
@@ -478,6 +479,7 @@ function VoiceChip({ name, sampleId, sampleUrl }: { name: string; sampleId: stri
 
 function ProfileForm({ drafts, onChange }: { drafts: Drafts; onChange: (key: keyof Drafts, value: string) => void }) {
     const { t } = useTranslation();
+    const profilePreview = previewLookProfileJson(drafts.lookProfile);
     return (
         <div className="space-y-8">
             <Field label={t("canvasA.characterLibrary.namePlaceholder")}>
@@ -518,6 +520,19 @@ function ProfileForm({ drafts, onChange }: { drafts: Drafts; onChange: (key: key
                     aria-label="角色造型档案 Look Profile JSON"
                 />
                 <p className="text-xs leading-5 text-foreground/45">造型档案仅记录来源与解析结果，不改变上面的外观/服装字段，也不会拼进角色卡提示词。</p>
+                {profilePreview.state === "valid" ? (
+                    <p className="text-xs leading-5 text-emerald-600 dark:text-emerald-400" role="status">
+                        {profilePreview.summary || `造型档案：${profilePreview.name}`} · 解析外观 {profilePreview.chars} 字
+                    </p>
+                ) : profilePreview.state === "object" ? (
+                    <p className="text-xs leading-5 text-amber-600 dark:text-amber-400" role="status">
+                        JSON 对象已填，但不是 huabu.look-profile/1 档案：保存后仅作来源绑定，不参与提示词拼装。
+                    </p>
+                ) : profilePreview.state === "invalid" ? (
+                    <p className="text-xs leading-5 text-red-600 dark:text-red-400" role="alert">
+                        {profilePreview.message}（保存前请修正；留空表示不绑定）
+                    </p>
+                ) : null}
             </fieldset>
         </div>
     );

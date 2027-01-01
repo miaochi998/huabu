@@ -127,9 +127,262 @@
     background: rgba(255, 255, 255, 0.12);
 }
 
+/* 角色设定参考表独立生成确认弹窗：挂 body，层级高于画面参考抽屉（AntD Drawer 默认 1000）与页面浮层。 */
+.reference-sheet-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-max, 2000);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgba(14, 12, 10, 0.46);
+    overflow-y: auto;
+}
+
+.reference-sheet-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: min(660px, 100%);
+    max-height: calc(100vh - 48px);
+    padding: 22px 24px 20px;
+    border-radius: var(--radius-2xl, 16px);
+    border: 1px solid var(--user-border, rgba(25, 25, 30, 0.1));
+    background: var(--user-surface, #ffffff);
+    color: var(--user-ink, #1d1d21);
+    box-shadow: var(--shadow-xl);
+    overflow-y: auto;
+}
+
+.reference-sheet-head {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.reference-sheet-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.reference-sheet-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: 1px solid var(--user-border-strong, rgba(25, 25, 30, 0.17));
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    color: var(--user-ink-muted, rgba(29, 29, 33, 0.66));
+    white-space: nowrap;
+}
+
+.reference-sheet-badge.is-appearance {
+    border-color: transparent;
+    background: var(--user-surface-muted, #f1f1f3);
+    color: var(--user-ink, #1d1d21);
+}
+
+.reference-sheet-badge.is-wardrobe {
+    border-color: transparent;
+    background: var(--control-selected-bg, rgba(17, 17, 17, 0.09));
+    color: var(--control-selected-fg, #171717);
+}
+
+.reference-sheet-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.35;
+    letter-spacing: 0.01em;
+}
+
+.reference-sheet-subtitle {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: var(--user-ink-soft, rgba(29, 29, 33, 0.52));
+}
+
+.reference-sheet-note {
+    margin: 0;
+    padding: 9px 12px;
+    border-radius: var(--radius-lg, 8px);
+    background: var(--user-surface-muted, #f1f1f3);
+    color: var(--user-ink-muted, rgba(29, 29, 33, 0.66));
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+.reference-sheet-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    min-width: 0;
+}
+
+.reference-sheet-meta-row {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.reference-sheet-meta-row dt {
+    flex: none;
+    width: 36px;
+    color: var(--user-ink-soft, rgba(29, 29, 33, 0.52));
+}
+
+.reference-sheet-meta-row dd {
+    margin: 0;
+    min-width: 0;
+    font-weight: 600;
+    color: var(--user-ink, #1d1d21);
+    overflow-wrap: anywhere;
+}
+
+.reference-sheet-prompt-wrap {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border: 1px solid var(--user-border, rgba(25, 25, 30, 0.1));
+    border-radius: var(--radius-lg, 8px);
+    background: var(--user-surface-muted, #f1f1f3);
+    overflow: hidden;
+}
+
+.reference-sheet-prompt-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--user-border, rgba(25, 25, 30, 0.1));
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--user-ink-soft, rgba(29, 29, 33, 0.52));
+}
+
+.reference-sheet-prompt {
+    margin: 0;
+    max-height: 40vh;
+    padding: 10px 12px;
+    overflow: auto;
+    background: transparent;
+    color: var(--user-ink, #1d1d21);
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.62;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    tab-size: 2;
+}
+
+.reference-sheet-prompt:focus-visible {
+    outline: 2px solid var(--user-accent, var(--workspace-accent, #171717));
+    outline-offset: -2px;
+}
+
+.reference-sheet-feedback {
+    min-height: 19px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--user-ink-muted, rgba(29, 29, 33, 0.66));
+}
+
+.reference-sheet-feedback[data-tone="error"] {
+    color: var(--destructive, #dc2626);
+}
+
+.reference-sheet-feedback[data-tone="success"] {
+    color: var(--user-ink, #1d1d21);
+    font-weight: 600;
+}
+
+.reference-sheet-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+.reference-sheet-button {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 34px;
+    padding: 0 14px;
+    border: 1px solid var(--user-border-strong, rgba(25, 25, 30, 0.17));
+    border-radius: var(--user-radius-button, 8px);
+    background: var(--user-surface, #ffffff);
+    color: var(--user-ink, #1d1d21);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease;
+}
+
+.reference-sheet-button:hover {
+    background: var(--user-surface-muted, #f1f1f3);
+}
+
+.reference-sheet-button.is-primary {
+    border-color: transparent;
+    background: var(--user-ink, #1d1d21);
+    color: var(--user-surface, #ffffff);
+}
+
+.reference-sheet-button.is-primary:hover {
+    background: color-mix(in srgb, var(--user-ink, #1d1d21) 86%, var(--user-surface, #ffffff));
+}
+
+.reference-sheet-button:focus-visible {
+    outline: 2px solid var(--user-accent, var(--workspace-accent, #171717));
+    outline-offset: 2px;
+}
+
+@media (max-width: 560px) {
+    .reference-sheet-overlay {
+        padding: 12px;
+    }
+
+    .reference-sheet-dialog {
+        max-height: calc(100vh - 24px);
+        padding: 18px 16px 16px;
+    }
+
+    .reference-sheet-actions {
+        justify-content: stretch;
+    }
+
+    .reference-sheet-button {
+        flex: 1 1 auto;
+    }
+
+    .reference-sheet-button.is-primary {
+        flex-basis: 100%;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .reference-picker-tab,
-    .reference-apply-toast {
+    .reference-apply-toast,
+    .reference-sheet-button {
         transition: none;
     }
 }

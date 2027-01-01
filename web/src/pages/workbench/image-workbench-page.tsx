@@ -1,5 +1,5 @@
 import { App, Button } from "antd";
-import { Clapperboard, Image as ImageIcon, RotateCcw } from "lucide-react";
+import { Clapperboard, Image as ImageIcon, RotateCcw, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 
@@ -51,6 +51,7 @@ import { isModelIdLike, WORKBENCH_INSPIRATIONS, WORKBENCH_SPEC_TIPS, workbenchQu
 import { SceneLibraryModal } from "./workbench-scene-library";
 import { WorkbenchViewer } from "./workbench-viewer";
 import { ReferencePickerDialog, type ReferenceKind } from "@/components/reference/ReferencePickerDialog";
+import { REFERENCE_SHEET_PROMPT_MAX_CHARS, readPendingReferenceSheet, referenceSheetSourceLabel, type PendingReferenceSheet, type ReferenceSheetSource } from "@/components/reference/reference-sheet";
 import "./workbench.css";
 
 export { filterWorkbenchTools } from "./workbench-presets";
@@ -95,6 +96,9 @@ type LocalBatch = {
     error?: string;
     request: BatchRequest;
 };
+
+/** 图片工作台消费 `?refsheet=1` 后的提示条：成功带入原始提示词，或 pending 已过期/缺失。 */
+type ReferenceSheetNotice = { kind: "prefilled"; title: string; sourceName: string; source: ReferenceSheetSource } | { kind: "expired" };
 
 function revokeReferencePreview(reference: WorkbenchReference) {
     if (reference.previewUrl.startsWith("blob:")) URL.revokeObjectURL(reference.previewUrl);
@@ -169,6 +173,9 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const [preset, setPreset] = useState<WorkbenchPromptPreset | null>(null);
     const [presetPending, setPresetPending] = useState<WorkbenchPromptPreset | null>(null);
     const [prompt, setPrompt] = useState("");
+    const [sheetNotice, setSheetNotice] = useState<ReferenceSheetNotice | null>(null);
+    const sheetPrefillConsumedRef = useRef(false);
+    const sheetPrefillActiveRef = useRef(false);
     const [referenceOpen, setReferenceOpen] = useState(false);
     const [referenceKind, setReferenceKind] = useState<ReferenceKind | undefined>(undefined);
     const [references, setReferencesState] = useState<WorkbenchReference[]>([]);
@@ -232,6 +239,9 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     const requestedCount = Math.min(batchLimit, Math.max(1, Math.floor(count) || 1));
     const plan = useMemo(() => planWorkbenchBatch(kind, requestedCount, maxOutputsPerTask), [kind, maxOutputsPerTask, requestedCount]);
     const promptMaxChars = kind === "image" ? imageProfile?.references.promptMaxChars || 32000 : videoProfile?.references.promptMaxChars || 8000;
+    // 参考表原始提示词最长 20,000 字符：输入框至少容纳 20,000（默认图片模型 32,000 不变），
+    // 提交时仍按模型真实上限 promptMaxChars 校验，不放宽模型约束。
+    const promptInputMaxChars = kind === "image" ? Math.max(promptMaxChars, REFERENCE_SHEET_PROMPT_MAX_CHARS) : promptMaxChars;
     const unslottedLimit = kind === "image" ? imageProfile?.references.maxImages || 0 : (videoProfile?.references.maxImages || 0) + (videoProfile?.references.maxVideos || 0) + (videoProfile?.references.maxAudios || 0);
     const quickTools = useMemo(() => workbenchQuickTools(tools), [tools]);
     const promptRequired = workbenchPromptRequired(tool);
@@ -644,6 +654,11 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     }, [detailErrors, details, groups, kind, localBatches, measuredRatios, taskModelLabel, tools]);
 
     // ---------- 场景与提示词 ----------
+    const dismissReferenceSheetNotice = useCallback(() => {
+        sheetPrefillActiveRef.current = false;
+        setSheetNotice(null);
+    }, []);
+
     // 提示词为空，或仍是当前预设原文（用户没改过），切换时可以直接替换；改过的内容先确认再动。
     const promptReplaceable = () => !prompt.trim() || (preset !== null && prompt.trim() === preset.promptTemplate.trim());
 
@@ -718,6 +733,35 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         setMobileTab("compose");
     };
 
+    // ---------- 角色设定参考表独立生成：?refsheet=1 一次性带入原始提示词 ----------
+    // 只在图片工作台消费；pending 读取即清除，读取后立刻移除地址里的 refsheet 参数（保留 tool/preset/ref 等）。
+    // 该 effect 声明在外部场景/预设 effect 之前：挂载时先带入提示词，外部 tool 参数到来时不会再用场景模板覆盖。
+    useEffect(() => {
+        if (kind !== "image" || sheetPrefillConsumedRef.current) return;
+        if (searchParams.get("refsheet") !== "1") return;
+        sheetPrefillConsumedRef.current = true;
+        let pending: PendingReferenceSheet | null = null;
+        try {
+            pending = readPendingReferenceSheet(window.localStorage, Date.now());
+        } catch {
+            pending = null;
+        }
+        if (pending) {
+            setPrompt(pending.prompt);
+            setPreset(null);
+            setPresetPending(null);
+            sheetPrefillActiveRef.current = true;
+            setSheetNotice({ kind: "prefilled", title: pending.title || pending.sourceName || "参考表", sourceName: pending.sourceName, source: pending.source });
+        } else {
+            sheetPrefillActiveRef.current = false;
+            setSheetNotice({ kind: "expired" });
+        }
+        const params = new URLSearchParams(searchParams);
+        params.delete("refsheet");
+        setSearchParams(params, { replace: true });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [kind, searchParams, setSearchParams]);
+
     useEffect(() => {
         const toolId = searchParams.get("tool");
         if (!toolId || !tools.length) return;
@@ -726,6 +770,12 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         if (!next || next.id === tool?.id) return;
         reassignReferences(next);
         setTool(next);
+        // 参考表提示词优先：只载入外部场景与素材槽位，不用场景模板覆盖提示词或弹出替换确认。
+        if (sheetPrefillActiveRef.current) {
+            setPreset(null);
+            setPresetPending(null);
+            return;
+        }
         switchToolPrompt(next, searchParams.get("preset"));
         // 只随地址和目录变化触发；tool 变化不能触发，否则任务恢复在改地址前会被旧地址拉回。
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -742,6 +792,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
 
     const applyPreset = (mode: "replace" | "append") => {
         if (!presetPending) return;
+        if (mode === "replace") dismissReferenceSheetNotice();
         setPrompt((current) => (mode === "append" ? `${current.trimEnd()}\n${presetPending.promptTemplate}` : presetPending.promptTemplate));
         setPreset(presetPending);
         setPresetPending(null);
@@ -901,6 +952,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
     };
 
     const resetComposer = () => {
+        dismissReferenceSheetNotice();
         referencesRef.current.forEach(revokeReferencePreview);
         setReferences([]);
         setUploadSlotKey(undefined);
@@ -1087,6 +1139,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
             message.warning(request);
             return;
         }
+        dismissReferenceSheetNotice();
         const batchPlan = planWorkbenchBatch(kind, requestedCount, maxOutputsPerTask);
         const parameters = kind === "image" ? { ...request.parameters, count: requestedCount } : request.parameters;
         const local: LocalBatch = {
@@ -1210,6 +1263,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
         setPreset(restoredPreset);
         setPresetPending(null);
         setPrompt(detail.prompt || first.prompt || "");
+        dismissReferenceSheetNotice();
         setUploadSlotKey(undefined);
         referencesRef.current.forEach(revokeReferencePreview);
         const restoredReferences = await Promise.all(
@@ -1503,6 +1557,21 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                         </Tooltip>
                     </header>
                     <div className="wb-composer-scroll">
+                        {sheetNotice ? (
+                            <div
+                                className={`wb-sheet-notice${sheetNotice.kind === "expired" ? " is-expired" : ""}`}
+                                role="status"
+                                aria-live="polite"
+                                title={sheetNotice.kind === "prefilled" ? `${referenceSheetSourceLabel(sheetNotice.source)} · ${sheetNotice.sourceName || sheetNotice.title}` : undefined}
+                            >
+                                <span className="wb-sheet-notice-text">
+                                    {sheetNotice.kind === "prefilled" ? `已从参考表带入原始提示词（${sheetNotice.title}）：仅用于图片工作台独立生成，不会写入角色外观、造型或分镜提示词。` : "参考表提示词已过期，请回到参考抽屉重新生成"}
+                                </span>
+                                <button type="button" className="wb-icon-button wb-sheet-notice-close" aria-label="关闭参考表提示" onClick={dismissReferenceSheetNotice}>
+                                    <X />
+                                </button>
+                            </div>
+                        ) : null}
                         <SceneSection kind={kind} tool={tool} quickTools={quickTools} loading={directoryLoading} error={directoryError} onOpenLibrary={() => setLibraryOpen(true)} onChoose={chooseTool} onRetry={() => loadDirectory()} />
                         <ReferenceSection
                             kind={kind}
@@ -1535,6 +1604,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                             onClear={() => {
                                 setPrompt("");
                                 setPreset(null);
+                                dismissReferenceSheetNotice();
                             }}
                             editor={
                                 <CanvasResourceMentionTextarea
@@ -1548,7 +1618,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                                     sendOnEnter={false}
                                     style={{ color: "var(--wb-ink)" }}
                                     placeholder={kind === "image" ? "例如：白色陶瓷马克杯放在浅色原木桌面上，清晨自然窗光，背景简洁，商品居中，保留杯身印花与把手细节" : "例如：镜头从商品正面缓慢推近，柔和光线从左向右扫过瓶身，结尾停在完整包装上 1 秒"}
-                                    maxLength={promptMaxChars}
+                                    maxLength={promptInputMaxChars}
                                 />
                             }
                         />

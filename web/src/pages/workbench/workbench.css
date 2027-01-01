@@ -204,6 +204,33 @@
     font-size: var(--fs-caption);
     line-height: var(--lh-body);
 }
+/* 图片工作台消费 `?refsheet=1` 后的提示条：提示词仅用于独立出图，不写入角色外观/造型/分镜。 */
+.wb-sheet-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+    border: 1px solid color-mix(in srgb, var(--wb-line-strong) 60%, transparent);
+    border-radius: var(--r-md);
+    background: var(--wb-muted);
+    color: var(--wb-ink);
+    font-size: var(--fs-caption);
+    line-height: var(--lh-body);
+}
+.wb-sheet-notice.is-expired {
+    border-color: color-mix(in srgb, var(--status-warning) 38%, transparent);
+    background: color-mix(in srgb, var(--status-warning) 10%, transparent);
+}
+.wb-sheet-notice-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.wb-sheet-notice-close {
+    width: 24px;
+    height: 24px;
+}
 .wb-modal-copy {
     margin: 0;
     color: var(--user-ink-muted);

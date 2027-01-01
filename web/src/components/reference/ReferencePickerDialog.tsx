@@ -7,6 +7,8 @@ import { applyExpressionToPrompt } from "@/components/composition/prompt-express
 import { applyStyleToPrompt } from "@/components/composition/prompt-style";
 import { applyWardrobeToPrompt } from "@/components/composition/prompt-wardrobe";
 import { applyAppearanceRefinement, applyAppearanceToPrompt } from "@/components/composition/prompt-appearance";
+import { ReferenceSheetDialog } from "./ReferenceSheetDialog";
+import { parseReferenceSheetMessage, type ReferenceSheetRequest } from "./reference-sheet";
 import "./reference-picker.css";
 
 /**
@@ -27,6 +29,10 @@ import "./reference-picker.css";
  *  - 外观：{ type: "appearance:apply", kind: "role" | "refine" | "prompt", text, entryIds, cardName, lang }
  *    variant="appearance"（短剧角色本体外貌描述）写纯外观文本；variant="refine"（短剧造型外观细化）追加/替换
  *    「外观细化：」块；其余入口写入「外观要求：」多行块。
+ *  - 独立生成参考表（不写入提示词/外观/造型、不触发 apply、不关闭抽屉）：
+ *    { type: "appearance:requestReferenceSheet", kind: "single" | "board", title, sourceName, prompt }
+ *    { type: "wardrobe:requestReferenceSheet", kind: "portrait", title, sourceName, prompt }
+ *    收到后只弹独立确认弹窗，由用户选择复制提示词或去图片工作台（?refsheet=1）单独生成。
  */
 
 export type ReferenceKind = "composition" | "expression" | "style" | "wardrobe" | "appearance";
@@ -179,6 +185,8 @@ export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant
     // 跨库快捷联动（外观助手 ⇄ 妆造助手）带来的一次性预筛提示；重新打开抽屉或手动切页签时清空。
     const [wardrobeHint, setWardrobeHint] = useState<ReferenceLinkHint | null>(null);
     const [appearanceHint, setAppearanceHint] = useState<ReferenceLinkHint | null>(null);
+    // 角色设定参考表独立生成请求：只弹确认弹窗，不改当前提示词/外观/造型，也不关闭抽屉。
+    const [sheetRequest, setSheetRequest] = useState<ReferenceSheetRequest | null>(null);
     promptRef.current = prompt;
     onChangeRef.current = onChange;
     onCloseRef.current = onClose;
@@ -186,12 +194,14 @@ export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant
 
     // 每次打开抽屉时决定初始页签：显式入口用 initialKind；通用入口沿用上次使用（首次构图）。
     useEffect(() => {
+        if (!open) setSheetRequest(null);
         if (open && !wasOpenRef.current) {
             const start = initialKind ?? readLastKind();
             setActiveKind(start);
             rememberKind(start);
             setWardrobeHint(null);
             setAppearanceHint(null);
+            setSheetRequest(null);
         }
         wasOpenRef.current = open;
     }, [open, initialKind]);
@@ -232,6 +242,12 @@ export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant
                 gender?: unknown;
             } | null;
             if (!data) return;
+            // 角色设定参考表独立生成：只记录请求并弹确认弹窗，绝不写入提示词/外观/造型、不触发 apply、不关闭抽屉。
+            if (data.type === "appearance:requestReferenceSheet" || data.type === "wardrobe:requestReferenceSheet") {
+                const request = parseReferenceSheetMessage(data);
+                if (request) setSheetRequest(request);
+                return;
+            }
             // 跨库快捷联动：妆造间 →「去外观助手补人物外观」/ 外观助手 →「去妆造间配整套服装」。
             // 只切换参考库并带一次性预筛提示，不修改当前提示词/外观字段。
             if (data.type === "wardrobe:openAppearance") {
@@ -406,6 +422,7 @@ export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant
                       document.body,
                   )
                 : null}
+            <ReferenceSheetDialog request={sheetRequest} onClose={() => setSheetRequest(null)} />
         </>
     );
 }

@@ -118,3 +118,29 @@ export function describeLookProfileSources(sources?: LookProfileSources | null):
 export function stringifyLookProfile(profile: LookProfile | null): string {
     return profile ? JSON.stringify(profile) : "";
 }
+
+export type LookProfilePreview = { state: "empty" } | { state: "valid"; summary: string; name: string; chars: number } | { state: "object" } | { state: "invalid"; message: string };
+
+/**
+ * 画布角色卡「角色造型档案」文本域的即时校验/摘要（不抛错）。
+ * - empty：留空（保存时清除档案）；
+ * - valid：符合 huabu.look-profile/1 且带 resolved，给出摘要与解析外观字数；
+ * - object：合法 JSON 对象但不是本 schema（保存时仍按原样存储，仅作来源绑定）；
+ * - invalid：非 JSON 或非对象（保存时应拒绝）。
+ */
+export function previewLookProfileJson(raw?: string | null): LookProfilePreview {
+    const text = (raw ?? "").trim();
+    if (!text) return { state: "empty" };
+    let value: unknown;
+    try {
+        value = JSON.parse(text);
+    } catch {
+        return { state: "invalid", message: "造型档案 JSON 格式有误" };
+    }
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+        return { state: "invalid", message: "造型档案必须是 JSON 对象" };
+    }
+    const profile = parseLookProfile(JSON.stringify(value));
+    if (!profile) return { state: "object" };
+    return { state: "valid", summary: describeLookProfileSources(sourcesFromLookProfile(profile)), name: profile.name, chars: profile.resolved.chars };
+}

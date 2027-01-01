@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { applyLookProfileSource, buildLookProfile, describeLookProfileSources, parseLookProfile, sourcesFromLookProfile, stringifyLookProfile, LOOK_PROFILE_SCHEMA } from "../src/lib/drama/look-profile";
+import { applyLookProfileSource, buildLookProfile, describeLookProfileSources, parseLookProfile, previewLookProfileJson, sourcesFromLookProfile, stringifyLookProfile, LOOK_PROFILE_SCHEMA } from "../src/lib/drama/look-profile";
 
 const NOW = "2027-01-01T05:00:00.000Z";
 
@@ -70,5 +70,20 @@ describe("drama look profile", () => {
         expect(p!.name).toBe("角色示例");
         const s2 = applyLookProfileSource(null, { role: { entryIds: ["FA001", "SK001"] } });
         expect(describeLookProfileSources(s2)).toContain("女性之美本体 2 条词条");
+    });
+
+    test("画布角色卡造型档案文本域的即时校验与摘要", () => {
+        expect(previewLookProfileJson("")).toEqual({ state: "empty" });
+        expect(previewLookProfileJson("   ")).toEqual({ state: "empty" });
+        expect(previewLookProfileJson(null)).toEqual({ state: "empty" });
+        expect(previewLookProfileJson("not-json")).toEqual({ state: "invalid", message: "造型档案 JSON 格式有误" });
+        expect(previewLookProfileJson("[1,2]")).toEqual({ state: "invalid", message: "造型档案必须是 JSON 对象" });
+        expect(previewLookProfileJson('"text"')).toEqual({ state: "invalid", message: "造型档案必须是 JSON 对象" });
+        expect(previewLookProfileJson('{"foo":"bar"}')).toEqual({ state: "object" });
+        const p = buildLookProfile({ wardrobe: { lookId: "l02", name: "陶土午后" }, refine: { entryIds: ["HC001"], sourceName: "寸短发" } }, { name: "林晚", appearance: "上装：衬衫。", now: NOW });
+        const preview = previewLookProfileJson(JSON.stringify(p));
+        expect(preview).toEqual({ state: "valid", summary: "造型档案：妆造间整套 陶土午后 · 女性之美细化 1 条词条", name: "林晚", chars: 6 });
+        // 对象（画布 definition.lookProfile 里存的形态）经 JSON.stringify 后同样识别为 valid。
+        expect(previewLookProfileJson(JSON.stringify(p, null, 2))).toEqual(preview);
     });
 });
