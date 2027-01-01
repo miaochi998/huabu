@@ -25,8 +25,8 @@ import { SettingsPanel } from "./components/SettingsPanel";
 import { SlotBoard } from "./components/SlotBoard";
 import { buildCharacterTaskRequest, characterOutputsFromTask, resourceIdFromOutput, resourceIdsFromOutputs, submitCharacterTask, uploadCharacterReferences, type CharacterOutput } from "./generation";
 import { addReferenceBlockReason, getCharacterModelSupport, referenceCountIssue } from "./model-support";
-import { composeCharacterPrompt } from "./prompt-compose";
-import { DEFAULT_CUSTOM_PROMPT, type CharacterLanguage } from "./presets";
+import { composeCharacterPrompt, resolveCharacterDescription } from "./prompt-compose";
+import { DEFAULT_CUSTOM_PROMPT, isDefaultCharacterDescription, type CharacterLanguage } from "./presets";
 import { createRecipeSnapshot, parseRecipe, serializeRecipe } from "./recipe";
 import type { CharacterGenerationResult } from "./types";
 import { useCharacterCatalog } from "./use-character-catalog";
@@ -140,6 +140,16 @@ export default function CharacterStudioPage() {
     // ---------- 提示词与设置 ----------
     const [language, setLanguage] = useState<CharacterLanguage>("zh");
     const [customPrompt, setCustomPrompt] = useState(DEFAULT_CUSTOM_PROMPT.zh);
+    // 默认描述随参考槽位变化（选了环境/光影参考时不再写死浅色背景与柔和光）；用户手写后不再自动覆盖。
+    const [customPromptEdited, setCustomPromptEdited] = useState(false);
+    const defaultDescription = useMemo(() => resolveCharacterDescription("", references, language), [language, references]);
+    useEffect(() => {
+        if (!customPromptEdited) setCustomPrompt(defaultDescription);
+    }, [customPromptEdited, defaultDescription]);
+    const handleCustomPromptChange = (value: string) => {
+        setCustomPrompt(value);
+        setCustomPromptEdited(true);
+    };
     const [styleId, setStyleId] = useState<string | null>(null);
     const [shotId, setShotId] = useState<string | null>(null);
     const [negative, setNegative] = useState("");
@@ -170,11 +180,7 @@ export default function CharacterStudioPage() {
     };
     const handleLanguageChange = (next: CharacterLanguage) => {
         setLanguage(next);
-        setCustomPrompt((current) => {
-            const trimmed = current.trim();
-            if (!trimmed || trimmed === DEFAULT_CUSTOM_PROMPT.zh || trimmed === DEFAULT_CUSTOM_PROMPT.en) return DEFAULT_CUSTOM_PROMPT[next];
-            return current;
-        });
+        // 未手改时由 defaultDescription 自动切到对应语言；手改过的内容保持原样。
     };
 
     const [ratio, setRatio] = useState("");
@@ -407,7 +413,7 @@ export default function CharacterStudioPage() {
                 language,
                 negative,
                 customPrompt,
-                naturalLanguagePrompt: customPrompt.trim() || DEFAULT_CUSTOM_PROMPT[language],
+                naturalLanguagePrompt: resolveCharacterDescription(customPrompt, snapshotRefs, language),
                 finalPrompt: prompt,
                 ratio: effectiveRatio,
                 quality: effectiveQuality,
@@ -607,6 +613,8 @@ export default function CharacterStudioPage() {
         setShotId(snapshot.shotId);
         setLanguage(snapshot.language);
         setCustomPrompt(snapshot.customPrompt);
+        // 旧方案里保存的「干净浅色背景，自然柔和光」默认文案视为自动默认，载入后按当前槽位重新生成，不当作手写描述。
+        setCustomPromptEdited(!isDefaultCharacterDescription(snapshot.customPrompt));
         setNegative(snapshot.negative);
         setRatio(snapshot.ratio);
         if (snapshot.quality) setQuality(snapshot.quality);
@@ -844,7 +852,8 @@ export default function CharacterStudioPage() {
                                 language={language}
                                 onLanguageChange={handleLanguageChange}
                                 customPrompt={customPrompt}
-                                onCustomPromptChange={setCustomPrompt}
+                                onCustomPromptChange={handleCustomPromptChange}
+                                defaultDescription={defaultDescription}
                                 styleId={styleId}
                                 onStyleIdChange={setStyleId}
                                 shotId={shotId}

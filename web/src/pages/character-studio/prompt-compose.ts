@@ -6,9 +6,9 @@
  */
 
 import { SLOT_LABELS, SLOT_ORDER, orderReferences, type CharacterSlotKind, type SelectedReference } from "./catalog";
-import { DEFAULT_CUSTOM_PROMPT, findShotPreset, findStylePreset, type CharacterLanguage } from "./presets";
+import { defaultCharacterDescription, findShotPreset, findStylePreset, isDefaultCharacterDescription, type CharacterLanguage } from "./presets";
 
-export type CharacterPromptReference = Pick<SelectedReference, "slot" | "variant"> & Partial<Pick<SelectedReference, "angleLabel" | "angleLabelEn" | "name" | "angle">>;
+export type CharacterPromptReference = Pick<SelectedReference, "slot" | "variant"> & Partial<Pick<SelectedReference, "lib" | "angleLabel" | "angleLabelEn" | "name" | "angle">>;
 
 export type ComposeCharacterPromptInput = {
     customPrompt?: string;
@@ -75,10 +75,41 @@ const ROLE_COPY: Record<CharacterSlotKind, RoleCopy> = {
         zh: "环境与物件参考",
         en: "environment and prop reference",
         enPlural: "environment and prop references",
-        keepZh: "环境与物件参考的场景氛围与关键元素一致",
-        keepEn: "the environment and key props consistent with the environment references",
+        keepZh: "场景、背景与陈设和环境参考一致",
+        keepEn: "the scene, background and props consistent with the environment references",
     },
 };
+
+const LIGHT_ROLE: RoleCopy = {
+    zh: "光影参考",
+    en: "lighting reference",
+    enPlural: "lighting references",
+    keepZh: "光影参考的光线方向、明暗与色温氛围一致",
+    keepEn: "the lighting direction, contrast and color temperature consistent with the lighting references",
+};
+
+function isLightReference(ref: CharacterPromptReference): boolean {
+    return ref.slot === "scene" && ref.lib === "lights";
+}
+
+/** 环境与物件槽里的光影库单独作为「光影参考」，其余库仍归「环境与物件参考」。 */
+function roleFor(slot: CharacterSlotKind, run: readonly CharacterPromptReference[]): RoleCopy {
+    if (slot === "scene" && run.length && run.every(isLightReference)) return LIGHT_ROLE;
+    return ROLE_COPY[slot];
+}
+
+/**
+ * 解析最终使用的人物描述：自定义文本（非自动默认）优先；否则按是否选了环境/光影参考给出动态默认描述。
+ * 这样选了环境或光影参考时，不会再有「干净浅色背景，自然柔和光」与参考图打架。
+ */
+export function resolveCharacterDescription(customPrompt: string | undefined | null, slots: readonly CharacterPromptReference[], language: CharacterLanguage): string {
+    const custom = clean(customPrompt);
+    if (custom && !isDefaultCharacterDescription(custom)) return custom;
+    const refs = Array.isArray(slots) ? slots : [];
+    const hasLight = refs.some(isLightReference);
+    const hasEnvironment = refs.some((ref) => ref.slot === "scene" && !isLightReference(ref));
+    return defaultCharacterDescription(language, { hasEnvironment, hasLight });
+}
 
 function clean(value: string | undefined | null): string {
     return String(value || "").trim();
@@ -109,17 +140,34 @@ function poseLabel(ref: CharacterPromptReference, language: CharacterLanguage): 
 function referencePart(refs: readonly CharacterPromptReference[], language: CharacterLanguage): string {
     const sorted = orderReferences(refs);
     if (!sorted.length) return "";
-    const groups: Array<{ slot: CharacterSlotKind; start: number; end: number; items: CharacterPromptReference[] }> = [];
+    const groups: Array<{ slot: CharacterSlotKind; role: RoleCopy; start: number; end: number; items: CharacterPromptReference[] }> = [];
     for (const slot of SLOT_ORDER) {
-        const items = sorted.filter((ref) => ref.slot === slot);
-        if (!items.length) continue;
-        const start = sorted.indexOf(items[0]) + 1;
-        groups.push({ slot, start, end: start + items.length - 1, items });
+        const numbered = sorted.map((ref, index) => ({ ref, number: index + 1 })).filter((item) => item.ref.slot === slot);
+        if (!numbered.length) continue;
+        if (slot === "scene") {
+            // 环境与光影可能同时被选，按连续区段拆分，各自给出准确图号与角色说明。
+            let run: Array<{ ref: CharacterPromptReference; number: number }> = [];
+            const flush = () => {
+                if (!run.length) return;
+                const items = run.map((item) => item.ref);
+                groups.push({ slot, role: roleFor(slot, items), start: run[0].number, end: run[run.length - 1].number, items });
+                run = [];
+            };
+            for (const item of numbered) {
+                if (run.length && isLightReference(run[0].ref) !== isLightReference(item.ref)) flush();
+                run.push(item);
+            }
+            flush();
+            continue;
+        }
+        const items = numbered.map((item) => item.ref);
+        groups.push({ slot, role: ROLE_COPY[slot], start: numbered[0].number, end: numbered[numbered.length - 1].number, items });
     }
     const clauses: string[] = [];
     const keeps: string[] = [];
     for (const group of groups) {
-        const role = ROLE_COPY[group.slot];
+        const role = group.role;
+        const hasKeep = group.slot === "person" || group.slot === "outfit" || group.slot === "pose" || group.slot === "detail" || group.slot === "scene";
         const multiple = group.start !== group.end;
         let suffix = "";
         if (group.slot === "pose") {
@@ -136,11 +184,11 @@ function referencePart(refs: readonly CharacterPromptReference[], language: Char
             const figure = multiple ? `Images ${group.start}-${group.end}` : `Image ${group.start}`;
             const verb = multiple ? "are" : "is";
             clauses.push(`${figure} ${verb} ${multiple ? role.enPlural : `the ${role.en}`}${suffix}`);
-            if (group.slot === "person" || group.slot === "outfit" || group.slot === "pose") keeps.push(role.keepEn);
+            if (hasKeep && !keeps.includes(role.keepEn)) keeps.push(role.keepEn);
         } else {
             const figure = multiple ? `图${group.start}-图${group.end}` : `图${group.start}`;
             clauses.push(`${figure}为${role.zh}${suffix}`);
-            if (group.slot === "person" || group.slot === "outfit" || group.slot === "pose") keeps.push(role.keepZh);
+            if (hasKeep && !keeps.includes(role.keepZh)) keeps.push(role.keepZh);
         }
     }
     if (language === "en") {
@@ -158,7 +206,7 @@ export function composeCharacterPrompt(input: ComposeCharacterPromptInput): Comp
     const referenceText = referencePart(refs, language);
     if (referenceText) parts.push({ kind: "references", text: referenceText });
 
-    const description = clean(input.customPrompt) || DEFAULT_CUSTOM_PROMPT[language];
+    const description = resolveCharacterDescription(input.customPrompt, refs, language);
     parts.push({ kind: "description", text: description });
 
     const style = findStylePreset(input.styleId);

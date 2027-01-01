@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import type { AiConfig } from "@/stores/use-config-store";
 
 import type { CharacterModelSupport } from "../model-support";
-import { DEFAULT_CUSTOM_PROMPT, SHOT_PRESETS, STYLE_PRESETS, type CharacterLanguage } from "../presets";
+import { SHOT_PRESETS, STYLE_PRESETS, type CharacterLanguage } from "../presets";
 
 export type SettingsPanelProps = {
     config: AiConfig;
@@ -27,6 +27,8 @@ export type SettingsPanelProps = {
     onLanguageChange: (next: CharacterLanguage) => void;
     customPrompt: string;
     onCustomPromptChange: (next: string) => void;
+    /** 当前参考槽位/语言下的自动默认描述（选择环境或光影参考时不再包含浅色背景与柔和光）。 */
+    defaultDescription: string;
     styleId: string | null;
     onStyleIdChange: (next: string | null) => void;
     shotId: string | null;
@@ -72,6 +74,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
         onLanguageChange,
         customPrompt,
         onCustomPromptChange,
+        defaultDescription,
         styleId,
         onStyleIdChange,
         shotId,
@@ -94,8 +97,6 @@ export function SettingsPanel(props: SettingsPanelProps) {
     const promptLength = finalPrompt.trim().length;
     const promptOver = promptLength > support.promptMaxChars;
     const showQuality = Boolean(imageProfile?.quality.supported && !imageResolutionUsesQuality(imageProfile) && imageProfile.quality.values.length > 1);
-    const defaultDescription = DEFAULT_CUSTOM_PROMPT[language];
-
     return (
         <div className="cs-settings">
             <Section title="模型与规格" hint="选项随影策模型能力自动变化">

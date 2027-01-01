@@ -29,8 +29,8 @@ import {
     normalizeCharacterRatio,
     referenceCountIssue,
 } from "../src/pages/character-studio/model-support";
-import { DEFAULT_CUSTOM_PROMPT, SHOT_PRESETS, STYLE_PRESETS } from "../src/pages/character-studio/presets";
-import { composeCharacterPrompt } from "../src/pages/character-studio/prompt-compose";
+import { DEFAULT_CUSTOM_PROMPT, SHOT_PRESETS, STYLE_PRESETS, defaultCharacterDescription, isDefaultCharacterDescription } from "../src/pages/character-studio/presets";
+import { composeCharacterPrompt, resolveCharacterDescription } from "../src/pages/character-studio/prompt-compose";
 import { CHARACTER_RECIPE_SCHEMA, createRecipeSnapshot, parseRecipe, serializeRecipe } from "../src/pages/character-studio/recipe";
 import type { ImageCapabilityConfig } from "../src/lib/model-capabilities";
 
@@ -480,7 +480,7 @@ describe("character-studio · 提示词组装", () => {
         });
         expect(result.finalPrompt).toBe(
             [
-                "参考图说明：图1-图3为人物形象参考；图4为服饰参考；图5为姿势参考（正面）；图6为发型/表情细节参考；图7为环境与物件参考。请保持人物参考的五官、发型与身份一致，服装参考的款式颜色一致，姿势参考的动作与机位一致。",
+                "参考图说明：图1-图3为人物形象参考；图4为服饰参考；图5为姿势参考（正面）；图6为发型/表情细节参考；图7为环境与物件参考。请保持人物参考的五官、发型与身份一致，服装参考的款式颜色一致，姿势参考的动作与机位一致，发型与表情细节参考的造型特征一致，场景、背景与陈设和环境参考一致。",
                 "一位黑金晚宴歌姬，气质成熟",
                 "风格：高端时尚影棚，柔和主光，浅灰无缝背景，杂志画册质感。",
                 "镜头：全身构图，完整呈现头顶至鞋履。",
@@ -548,7 +548,7 @@ describe("character-studio · 提示词组装", () => {
             customPrompt: "a knight",
         });
         expect(result.finalPrompt.split("\n")[0]).toBe(
-            "Reference guide: Image 1 is the outfit reference; Images 2-3 are pose references (正面, three-quarter view, depth map); Image 4 is the hair/expression detail reference; Image 5 is the environment and prop reference. Keep the style and colors consistent with the outfit references; keep the pose and camera angle consistent with the pose references.",
+            "Reference guide: Image 1 is the outfit reference; Images 2-3 are pose references (正面, three-quarter view, depth map); Image 4 is the hair/expression detail reference; Image 5 is the environment and prop reference. Keep the style and colors consistent with the outfit references; keep the pose and camera angle consistent with the pose references; keep the hairstyle and expression details consistent with the detail references; keep the scene, background and props consistent with the environment references.",
         );
     });
 
@@ -583,7 +583,7 @@ describe("character-studio · 提示词组装", () => {
 
     test("单张细节 / 单张场景的保持语句", () => {
         const detailOnly = composeCharacterPrompt({ slots: [{ slot: "detail", variant: "single" }], customPrompt: "x" });
-        expect(detailOnly.finalPrompt.split("\n")[0]).toBe("参考图说明：图1为发型/表情细节参考。");
+        expect(detailOnly.finalPrompt.split("\n")[0]).toBe("参考图说明：图1为发型/表情细节参考。请保持发型与表情细节参考的造型特征一致。");
         const sceneOnly = composeCharacterPrompt({
             slots: [
                 { slot: "scene", variant: "single" },
@@ -591,7 +591,62 @@ describe("character-studio · 提示词组装", () => {
             ],
             customPrompt: "x",
         });
-        expect(sceneOnly.finalPrompt.split("\n")[0]).toBe("参考图说明：图1-图2为环境与物件参考。");
+        expect(sceneOnly.finalPrompt.split("\n")[0]).toBe("参考图说明：图1-图2为环境与物件参考。请保持场景、背景与陈设和环境参考一致。");
+    });
+
+    test("默认描述随参考槽位变化：未选环境/光影时保持浅色背景默认；选环境/光影参考后不再写死背景与光线", () => {
+        expect(defaultCharacterDescription("zh")).toBe(DEFAULT_CUSTOM_PROMPT.zh);
+        expect(defaultCharacterDescription("en")).toBe(DEFAULT_CUSTOM_PROMPT.en);
+        expect(defaultCharacterDescription("zh", { hasEnvironment: true })).not.toContain("浅色背景");
+        expect(defaultCharacterDescription("zh", { hasEnvironment: true })).not.toContain("柔和光");
+        expect(defaultCharacterDescription("zh", { hasEnvironment: true })).toContain("环境参考图为准");
+        expect(defaultCharacterDescription("zh", { hasLight: true })).not.toContain("自然柔和光");
+        expect(defaultCharacterDescription("zh", { hasLight: true })).toContain("光影参考图为准");
+        const bothZh = defaultCharacterDescription("zh", { hasEnvironment: true, hasLight: true });
+        expect(bothZh).toContain("环境参考图为准");
+        expect(bothZh).toContain("光影参考图为准");
+        expect(bothZh).not.toContain("浅色背景");
+        expect(defaultCharacterDescription("en", { hasEnvironment: true })).not.toContain("clean light background");
+        expect(defaultCharacterDescription("en", { hasLight: true })).not.toContain("natural soft light");
+        expect(isDefaultCharacterDescription(DEFAULT_CUSTOM_PROMPT.zh)).toBe(true);
+        expect(isDefaultCharacterDescription("")).toBe(true);
+        expect(isDefaultCharacterDescription("一位黑金晚宴歌姬")).toBe(false);
+    });
+
+    test("选了环境参考：即使传入旧默认文案也自动换成环境默认描述，自定义描述保持不变", () => {
+        const refs = [
+            { slot: "person" as const, variant: "single" as const },
+            { slot: "scene" as const, variant: "single" as const, lib: "scenes" },
+        ];
+        const legacy = composeCharacterPrompt({ slots: refs, customPrompt: DEFAULT_CUSTOM_PROMPT.zh, language: "zh" });
+        expect(legacy.finalPrompt).not.toContain("浅色背景");
+        expect(legacy.finalPrompt).not.toContain("自然柔和光");
+        expect(legacy.finalPrompt).toContain(defaultCharacterDescription("zh", { hasEnvironment: true }));
+        expect(legacy.finalPrompt).toContain("请保持人物参考的五官、发型与身份一致，场景、背景与陈设和环境参考一致。");
+        const custom = composeCharacterPrompt({ slots: refs, customPrompt: "在雨夜霓虹街头撑伞的女孩", language: "zh" });
+        expect(custom.finalPrompt).toContain("在雨夜霓虹街头撑伞的女孩");
+        expect(custom.finalPrompt).not.toContain(defaultCharacterDescription("zh", { hasEnvironment: true }));
+        expect(resolveCharacterDescription("", refs, "en")).toBe(defaultCharacterDescription("en", { hasEnvironment: true }));
+    });
+
+    test("光影库单独识别为「光影参考」；环境与光影同选时按图号分别给出说明与默认描述", () => {
+        const refs = [
+            { slot: "person" as const, variant: "single" as const },
+            { slot: "scene" as const, variant: "single" as const, lib: "scenes", name: "现代客厅" },
+            { slot: "scene" as const, variant: "single" as const, lib: "lights", name: "暖色黄昏" },
+        ];
+        const zh = composeCharacterPrompt({ slots: refs, customPrompt: "", language: "zh" });
+        expect(zh.finalPrompt.split("\n")[0]).toBe("参考图说明：图1为人物形象参考；图2为环境与物件参考；图3为光影参考。请保持人物参考的五官、发型与身份一致，场景、背景与陈设和环境参考一致，光影参考的光线方向、明暗与色温氛围一致。");
+        expect(zh.parts[1]).toEqual({ kind: "description", text: defaultCharacterDescription("zh", { hasEnvironment: true, hasLight: true }) });
+        expect(zh.finalPrompt).not.toContain("浅色背景");
+        const en = composeCharacterPrompt({ slots: refs, customPrompt: "", language: "en" });
+        expect(en.finalPrompt.split("\n")[0]).toContain("Image 2 is the environment and prop reference; Image 3 is the lighting reference.");
+        expect(en.finalPrompt.split("\n")[0]).toContain("keep the lighting direction, contrast and color temperature consistent with the lighting references");
+        expect(en.parts[1]).toEqual({ kind: "description", text: defaultCharacterDescription("en", { hasEnvironment: true, hasLight: true }) });
+        // 仅光影参考时依旧是光影默认描述
+        const lightOnly = composeCharacterPrompt({ slots: [{ slot: "scene", variant: "single", lib: "lights" }], customPrompt: "", language: "zh" });
+        expect(lightOnly.parts[0].text).toBe("参考图说明：图1为光影参考。请保持光影参考的光线方向、明暗与色温氛围一致。");
+        expect(lightOnly.parts[1].text).toBe(defaultCharacterDescription("zh", { hasLight: true }));
     });
 
     test("全部 12 风格与 9 镜头预置都有独立文案并可用于组装", () => {

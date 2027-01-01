@@ -14,6 +14,54 @@ export const DEFAULT_CUSTOM_PROMPT: Record<CharacterLanguage, string> = {
     en: "Realistic character design sheet, clean light background, natural soft light, full figure.",
 };
 
+/**
+ * 默认描述随参考槽位变化：
+ * 未选环境/光影参考时沿用「干净浅色背景，自然柔和光」的人物设定图默认；
+ * 选了环境或光影参考时，默认描述不再写死背景与光线，改为明确跟随对应参考图，避免文字压过参考图。
+ */
+export type CharacterDescriptionContext = { hasEnvironment?: boolean; hasLight?: boolean };
+
+const ENVIRONMENT_DEFAULT_PROMPT: Record<CharacterLanguage, string> = {
+    zh: "写实人物角色设定图，完整人物；场景、背景与陈设以环境参考图为准，人物自然置身于该环境中。",
+    en: "Realistic character design sheet, full figure; follow the environment reference for the scene, background and props, with the character naturally placed in that environment.",
+};
+
+const LIGHT_DEFAULT_PROMPT: Record<CharacterLanguage, string> = {
+    zh: "写实人物角色设定图，完整人物，干净简洁背景；光线方向、明暗与色温氛围以光影参考图为准。",
+    en: "Realistic character design sheet, full figure on a clean simple backdrop; follow the lighting reference for light direction, contrast and color temperature.",
+};
+
+const ENVIRONMENT_LIGHT_DEFAULT_PROMPT: Record<CharacterLanguage, string> = {
+    zh: "写实人物角色设定图，完整人物；场景、背景与陈设以环境参考图为准，光线方向、明暗与色温氛围以光影参考图为准，人物自然置身于该环境中。",
+    en: "Realistic character design sheet, full figure; follow the environment reference for the scene, background and props, and the lighting reference for light direction, contrast and color temperature, with the character naturally placed in that environment.",
+};
+
+export function defaultCharacterDescription(language: CharacterLanguage, context: CharacterDescriptionContext = {}): string {
+    const hasEnvironment = Boolean(context.hasEnvironment);
+    const hasLight = Boolean(context.hasLight);
+    if (hasEnvironment && hasLight) return ENVIRONMENT_LIGHT_DEFAULT_PROMPT[language];
+    if (hasEnvironment) return ENVIRONMENT_DEFAULT_PROMPT[language];
+    if (hasLight) return LIGHT_DEFAULT_PROMPT[language];
+    return DEFAULT_CUSTOM_PROMPT[language];
+}
+
+const DEFAULT_DESCRIPTION_TEXTS: readonly string[] = [
+    DEFAULT_CUSTOM_PROMPT.zh,
+    DEFAULT_CUSTOM_PROMPT.en,
+    ENVIRONMENT_DEFAULT_PROMPT.zh,
+    ENVIRONMENT_DEFAULT_PROMPT.en,
+    LIGHT_DEFAULT_PROMPT.zh,
+    LIGHT_DEFAULT_PROMPT.en,
+    ENVIRONMENT_LIGHT_DEFAULT_PROMPT.zh,
+    ENVIRONMENT_LIGHT_DEFAULT_PROMPT.en,
+];
+
+/** 空文本或任一自动默认描述（含历史旧版默认）：用于让默认描述随参考自动切换，而不把它当成用户手写内容。 */
+export function isDefaultCharacterDescription(value: string): boolean {
+    const trimmed = value.trim();
+    return !trimmed || DEFAULT_DESCRIPTION_TEXTS.includes(trimmed);
+}
+
 export type StudioPreset = {
     id: string;
     name: string;
