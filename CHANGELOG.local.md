@@ -17,7 +17,8 @@
   - 载入旧方案/角色时，旧版默认文案（中文或英文）视为自动默认，按当前槽位重新生成，不当作手写描述。
   - 设置面板提示「留空时将使用默认文案」同步显示当前动态默认。
 - **测试**：`web/test/character-studio.test.ts` 39 pass / 0 fail（新增 3 项：默认描述随参考变化、旧默认自动替换/自定义保留、光影单独识别与混合图号）；typecheck、eslint、prettier 通过；`bun scripts/verify-before-push.mjs` 13 项 0 失败。
-- **真实生成验证 / 上线**：待回填。
+- **真实生成验证（测试站 E2E，v1.9.4-local.20270101-7）**：加入图1人物「短发·正脸」F001、图2环境「霓虹夜街（夜晚）」E020、图3光影「霓虹灯（标准）」L028。初始默认描述为旧版「…干净浅色背景，自然柔和光…」；加入环境后自动变为「…场景、背景与陈设以环境参考图为准…」；再加入光影后自动变为环境+光影双跟随，旧文案不再出现；最终提示词为「参考图说明：图1为人物形象参考；图2为环境与物件参考（霓虹夜街（夜晚））；图3为光影参考（霓虹灯（标准））。请保持人物参考的五官、发型与身份一致，场景、背景与陈设和环境参考一致，光影参考的光线方向、明暗与色温氛围一致。」+ 动态默认描述。点击生成，页面 12 秒完成（任务 started→completed 约 9.4 秒，doubao-seedream-5-0-flash-260915，1024×1024，1 积分，0 报错）。结果图：夜晚霓虹街景（两侧店铺霓虹灯、湿润路面、夜空），人物脸部/上衣呈现粉青霓虹染色光，环境与光影参考均生效；任务 `1b8dffc53fa7dda25489d1ca6ef76687`、结果资源 `c22114872dfb3b888a0599ea3c757f58`。证据 `docs/人物角色创作集成-20270101/e2e-env/`（选材截图、结果页截图、生成结果图、e2e.json、task.json）；临时管理员会话已清理（auth_sessions 回 4）。
+- **上线两机**：Actions `huabu-release` run **53159431779 success**；web/backend 同 tag `-7`（web index `sha256:41ec0d6fd2418770022a4a324b40e652fb6c14a60cd15b2c9860325986985fd5`、backend index `sha256:82f148afd20be9a6e1253106a7247142b5dcc8dd9bd021785edb6020213297dc`）。测试机升级前备份 `2027-01-01_233831` rc=0；升级后 healthy、ready=true、build `-7`、Schema 136/136。生产机升级前备份尝试 `2027-01-01_234201` rc=1（redis appendonly 文件在 tar 读取时并发变化）；本次为纯前端改动、无 Schema/数据迁移，随后在同日 23:43 重跑备份成功 `2027-01-01_234346` rc=0（config 2,174 B、data 535,735,103 B、postgres dump 9,420,442 B）；生产 `.env` 备份 `.env.bak.pre-env-prompt-20270101`；升级后 healthy、ready=true、build `-7`、Schema 136/136；`/character-studio`、`/yizi/catalogs/current/manifest.json`、`/appearance/`、`/wardrobe/` 均 200。
 - **回滚**：纯前端改动，无数据/Schema 变化；回滚镜像到 `v1.9.4-local.20270101-6` 即可（不要覆盖 /yizi）。
 
 ## v1.9.4-local.20270101-6（功能：衣姿「人物角色创作」一级工作台 P1 + recipes/roles 持久化（Schema 136）+ 测试机 /yizi 全量资源与目录部署）
