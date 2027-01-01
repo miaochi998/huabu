@@ -636,7 +636,9 @@ describe("character-studio · 提示词组装", () => {
             { slot: "scene" as const, variant: "single" as const, lib: "lights", name: "暖色黄昏" },
         ];
         const zh = composeCharacterPrompt({ slots: refs, customPrompt: "", language: "zh" });
-        expect(zh.finalPrompt.split("\n")[0]).toBe("参考图说明：图1为人物形象参考；图2为环境与物件参考；图3为光影参考。请保持人物参考的五官、发型与身份一致，场景、背景与陈设和环境参考一致，光影参考的光线方向、明暗与色温氛围一致。");
+        expect(zh.finalPrompt.split("\n")[0]).toBe(
+            "参考图说明：图1为人物形象参考；图2为环境与物件参考（现代客厅）；图3为光影参考（暖色黄昏）。请保持人物参考的五官、发型与身份一致，场景、背景与陈设和环境参考一致，光影参考的光线方向、明暗与色温氛围一致。",
+        );
         expect(zh.parts[1]).toEqual({ kind: "description", text: defaultCharacterDescription("zh", { hasEnvironment: true, hasLight: true }) });
         expect(zh.finalPrompt).not.toContain("浅色背景");
         const en = composeCharacterPrompt({ slots: refs, customPrompt: "", language: "en" });

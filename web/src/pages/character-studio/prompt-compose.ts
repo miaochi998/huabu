@@ -180,6 +180,15 @@ function referencePart(refs: readonly CharacterPromptReference[], language: Char
                 suffix = language === "en" ? ` (${labels.join(", ")})` : `（${labels.join("、")}）`;
             }
         }
+        if (group.slot === "scene" && language === "zh") {
+            // 环境/光影参考带上素材名称（如「现代客厅（白天）」「黄金时刻逆光（标准）」），帮助模型识别该参考的用途。
+            const labels: string[] = [];
+            for (const ref of group.items) {
+                const label = clean(ref.name);
+                if (label && !labels.includes(label)) labels.push(label);
+            }
+            if (labels.length) suffix = `（${labels.join("、")}）`;
+        }
         if (language === "en") {
             const figure = multiple ? `Images ${group.start}-${group.end}` : `Image ${group.start}`;
             const verb = multiple ? "are" : "is";
