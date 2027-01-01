@@ -389,7 +389,7 @@ export function PromptSection({
             aside={
                 <span className="wb-prompt-actions">
                     {onOpenReference ? (
-                        <Tooltip title="画面参考：看图找构图或表情，把要求加进画面描述（构图只管画面怎么摆；表情只管面部表演）">
+                        <Tooltip title="画面参考：看图找构图、表情、画风、妆造或外观，把要求加进画面描述（构图只管画面怎么摆；表情只管面部表演）">
                             <Button size="small" type="text" className="wb-text-action" icon={<LayoutGrid />} onClick={() => onOpenReference()}>
                                 参考
                             </Button>

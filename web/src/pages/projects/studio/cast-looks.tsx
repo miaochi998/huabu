@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { App, Button, Input, InputNumber } from "antd";
-import { AlertCircle, Check, Pencil, Plus, Shirt, Trash2, X, Play, Upload, Library } from "lucide-react";
+import { AlertCircle, Check, Pencil, Plus, Shirt, Sparkles, Trash2, X, Play, Upload, Library } from "lucide-react";
 
 import { addDramaCastLook, deleteDramaCastLook, updateDramaCastLook, regenerateDramaCast, setDramaCastImage, updateDramaCast, type DramaCast, type DramaCastImageStyle } from "@/services/api/drama";
 import { CanvasImagePreview } from "@/components/canvas/canvas-image-preview";
@@ -36,6 +36,7 @@ function LookForm({ projectId, initial, submitting, onCancel, onSubmit }: { proj
     const [from, setFrom] = useState<number | null>(initial?.lookFromChapter || null);
     const [to, setTo] = useState<number | null>(initial?.lookToChapter || null);
     const [wardrobeOpen, setWardrobeOpen] = useState(false);
+    const [appearanceOpen, setAppearanceOpen] = useState(false);
     const valid = name.trim() && appearance.trim();
     return (
         <div className="drama-look-form">
@@ -44,6 +45,9 @@ function LookForm({ projectId, initial, submitting, onCancel, onSubmit }: { proj
             <div className="drama-look-form-wardrobe">
                 <Button size="small" icon={<Shirt className="size-3.5" />} onClick={() => setWardrobeOpen(true)}>
                     妆造间 · 挑一套造型
+                </Button>
+                <Button size="small" icon={<Sparkles className="size-3.5" />} onClick={() => setAppearanceOpen(true)}>
+                    外观细化 · 女性之美
                 </Button>
             </div>
             <CastImageFields projectId={projectId} castId={initial?.id} appearance={appearance} value={imageFields} disabled={submitting} onChange={(patch) => setImageFields((current) => ({ ...current, ...patch }))} />
@@ -82,6 +86,7 @@ function LookForm({ projectId, initial, submitting, onCancel, onSubmit }: { proj
                     if (selection.kind === "wardrobe") setName((current) => suggestLookName(current, selection.name));
                 }}
             />
+            <ReferencePickerDialog open={appearanceOpen} onClose={() => setAppearanceOpen(false)} prompt={appearance} onChange={setAppearance} variant="refine" initialKind="appearance" />
         </div>
     );
 }

@@ -1,7 +1,34 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Checkbox, Input, InputNumber, Select, Switch } from "antd";
-import { AlertCircle, BookCopy, Brush, Clapperboard, Film, FolderOpen, Gem, Inbox, Lock, MapPinned, Maximize2, Pencil, RefreshCw, ScrollText, SlidersHorizontal, Upload, UserRound, UsersRound, Cpu, Play, Plus, Link2, Shirt, Trash2, X } from "lucide-react";
+import {
+    AlertCircle,
+    BookCopy,
+    Brush,
+    Clapperboard,
+    Film,
+    FolderOpen,
+    Gem,
+    Inbox,
+    Lock,
+    MapPinned,
+    Maximize2,
+    Pencil,
+    RefreshCw,
+    ScrollText,
+    SlidersHorizontal,
+    Sparkles,
+    Upload,
+    UserRound,
+    UsersRound,
+    Cpu,
+    Play,
+    Plus,
+    Link2,
+    Shirt,
+    Trash2,
+    X,
+} from "lucide-react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
@@ -394,6 +421,7 @@ function CastEditor({
     const { message, modal } = App.useApp();
     const [previewing, setPreviewing] = useState(false);
     const [wardrobeOpen, setWardrobeOpen] = useState(false);
+    const [appearanceOpen, setAppearanceOpen] = useState(false);
     const [name, setName] = useState(cast.lookName || cast.name);
     const [category, setCategory] = useState(cast.category || "");
     const [aliases, setAliases] = useState(parseList(cast.aliasesJson));
@@ -582,9 +610,14 @@ function CastEditor({
                         hint="用于参考图与剧情段视频提示词"
                         action={
                             isCharacter || isLook ? (
-                                <Button size="small" type="text" icon={<Shirt className="size-3.5" />} onClick={() => setWardrobeOpen(true)}>
-                                    妆造间
-                                </Button>
+                                <>
+                                    <Button size="small" type="text" icon={<Shirt className="size-3.5" />} onClick={() => setWardrobeOpen(true)}>
+                                        妆造间
+                                    </Button>
+                                    <Button size="small" type="text" icon={<Sparkles className="size-3.5" />} onClick={() => setAppearanceOpen(true)}>
+                                        {isLook ? "外观细化" : "外观图鉴"}
+                                    </Button>
+                                </>
                             ) : undefined
                         }
                     >
@@ -657,6 +690,7 @@ function CastEditor({
             </footer>
             {previewing && cast.imageResourceId ? <CanvasImagePreview storageKey={`resource:${cast.imageResourceId}`} alt={`${cast.lookName || cast.name} · ${kindLabel}参考图`} onClose={() => setPreviewing(false)} /> : null}
             <ReferencePickerDialog open={wardrobeOpen} onClose={() => setWardrobeOpen(false)} prompt={appearance} onChange={setAppearance} variant="appearance" initialKind="wardrobe" />
+            <ReferencePickerDialog open={appearanceOpen} onClose={() => setAppearanceOpen(false)} prompt={appearance} onChange={setAppearance} variant={isLook ? "refine" : "appearance"} initialKind="appearance" />
         </div>
     );
 }

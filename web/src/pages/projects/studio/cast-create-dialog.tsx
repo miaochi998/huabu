@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { App, Button, Input, Select } from "antd";
-import { Shirt } from "lucide-react";
+import { Shirt, Sparkles } from "lucide-react";
 
 import { AppModal } from "@/components/ui/product/app-modal";
 import { ReferencePickerDialog } from "@/components/reference/ReferencePickerDialog";
@@ -32,6 +32,7 @@ export function CastCreateDialog({
     const [appearance, setAppearance] = useState("");
     const [imageFields, setImageFields] = useState<CastImageFieldsValue>({});
     const [wardrobeOpen, setWardrobeOpen] = useState(false);
+    const [appearanceOpen, setAppearanceOpen] = useState(false);
     const create = useMutation({
         mutationFn: () => createDramaCast(projectId, { kind, category: category.trim(), name: name.trim(), appearance: appearance.trim(), ...imageFields }),
         onSuccess: ({ cast }) => {
@@ -97,6 +98,18 @@ export function CastCreateDialog({
                                     >
                                         妆造间
                                     </Button>
+                                    <Button
+                                        size="small"
+                                        type="text"
+                                        icon={<Sparkles className="size-3.5" />}
+                                        onClick={(event) => {
+                                            event.preventDefault();
+                                            event.stopPropagation();
+                                            setAppearanceOpen(true);
+                                        }}
+                                    >
+                                        外观图鉴
+                                    </Button>
                                 </span>
                             ) : null}
                         </span>
@@ -114,6 +127,7 @@ export function CastCreateDialog({
                 </div>
             </AppModal>
             <ReferencePickerDialog open={wardrobeOpen} onClose={() => setWardrobeOpen(false)} prompt={appearance} onChange={setAppearance} variant="appearance" initialKind="wardrobe" />
+            <ReferencePickerDialog open={appearanceOpen} onClose={() => setAppearanceOpen(false)} prompt={appearance} onChange={setAppearance} variant="appearance" initialKind="appearance" />
         </>
     );
 }

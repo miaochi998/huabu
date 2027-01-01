@@ -6,10 +6,11 @@ import { applyCompositionToPrompt } from "@/components/composition/prompt-compos
 import { applyExpressionToPrompt } from "@/components/composition/prompt-expression";
 import { applyStyleToPrompt } from "@/components/composition/prompt-style";
 import { applyWardrobeToPrompt } from "@/components/composition/prompt-wardrobe";
+import { applyAppearanceRefinement, applyAppearanceToPrompt } from "@/components/composition/prompt-appearance";
 import "./reference-picker.css";
 
 /**
- * 统一「画面参考」抽屉：内嵌同源独立参考图墙（/composition/、/expression/、/style/、/wardrobe/），
+ * 统一「画面参考」抽屉：内嵌同源独立参考图墙（/composition/、/expression/、/style/、/wardrobe/、/appearance/），
  * 用页签切换参考库；以后新增参考项目（配色、光线、材质…）只需在这里加一个 tab + 独立静态页。
  *
  * 选卡后由 iframe 通过 postMessage 回传原版文本，本组件负责：
@@ -23,22 +24,27 @@ import "./reference-picker.css";
  *  - 画风：{ type: "style:apply", core, cardId, name, family, familyId, familyName, group, variant }
  *  - 妆造：{ type: "wardrobe:apply", kind: "setting", text, lookId, name, themeName, beautyName, lang }
  *    variant="appearance"（短剧角色/造型外观）时写入纯造型设定；其余入口写入「妆造要求：」多行块。
+ *  - 外观：{ type: "appearance:apply", kind: "role" | "refine" | "prompt", text, entryIds, cardName, lang }
+ *    variant="appearance"（短剧角色本体外貌描述）写纯外观文本；variant="refine"（短剧造型外观细化）追加/替换
+ *    「外观细化：」块；其余入口写入「外观要求：」多行块。
  */
 
-export type ReferenceKind = "composition" | "expression" | "style" | "wardrobe";
-export type ReferenceVariant = "prompt" | "agent" | "appearance";
+export type ReferenceKind = "composition" | "expression" | "style" | "wardrobe" | "appearance";
+export type ReferenceVariant = "prompt" | "agent" | "appearance" | "refine";
 
 export type ReferenceApplied =
     | { kind: "composition"; cardId: string; name: string; core: string }
     | { kind: "expression"; cardId: string; name: string; text: string }
     | { kind: "style"; cardId: string; name: string; core: string }
-    | { kind: "wardrobe"; lookId: string; name: string; text: string };
+    | { kind: "wardrobe"; lookId: string; name: string; text: string }
+    | { kind: "appearance"; entryIds: string[]; name: string; text: string };
 
 export const REFERENCE_LIBRARIES: Array<{ kind: ReferenceKind; label: string; title: string }> = [
     { kind: "composition", label: "构图", title: "构图参考" },
     { kind: "expression", label: "表情", title: "表情参考" },
     { kind: "style", label: "画风", title: "画风参考" },
     { kind: "wardrobe", label: "妆造", title: "妆造参考" },
+    { kind: "appearance", label: "外观", title: "外观参考" },
 ];
 
 const LAST_KIND_KEY = "huabu.reference-picker.lastKind";
@@ -46,11 +52,12 @@ const DEFAULT_COMPOSITION_BASE = "/composition/";
 const DEFAULT_EXPRESSION_BASE = "/expression/";
 const DEFAULT_STYLE_BASE = "/style/";
 const DEFAULT_WARDROBE_BASE = "/wardrobe/";
+const DEFAULT_APPEARANCE_BASE = "/appearance/";
 
 function readLastKind(): ReferenceKind {
     try {
         const value = window.localStorage.getItem(LAST_KIND_KEY);
-        return value === "expression" || value === "composition" || value === "style" || value === "wardrobe" ? value : "composition";
+        return value === "expression" || value === "composition" || value === "style" || value === "wardrobe" || value === "appearance" ? value : "composition";
     } catch {
         return "composition";
     }
@@ -77,6 +84,10 @@ function baseFor(kind: ReferenceKind) {
         const configured = (import.meta.env.VITE_WARDROBE_BASE as string | undefined)?.trim();
         return configured || DEFAULT_WARDROBE_BASE;
     }
+    if (kind === "appearance") {
+        const configured = (import.meta.env.VITE_APPEARANCE_BASE as string | undefined)?.trim();
+        return configured || DEFAULT_APPEARANCE_BASE;
+    }
     const configured = (import.meta.env.VITE_STYLE_BASE as string | undefined)?.trim();
     return configured || DEFAULT_STYLE_BASE;
 }
@@ -101,6 +112,11 @@ export function referenceEmbedUrl(kind: ReferenceKind, { variant, mode = "image"
     if (kind === "wardrobe") {
         url.searchParams.set("lang", "zh");
     }
+    if (kind === "appearance") {
+        // 外观助手只认 target=prompt|role|refine；短剧角色本体（appearance）→ role，造型外观细化（refine）→ refine。
+        url.searchParams.set("target", variant === "appearance" ? "role" : variant === "refine" ? "refine" : "prompt");
+        url.searchParams.set("lang", "zh");
+    }
     return url.toString();
 }
 
@@ -111,7 +127,7 @@ export type ReferencePickerDialogProps = {
     prompt: string;
     /** 选卡后回写完整的新提示词；撤销时回写原文 */
     onChange: (nextPrompt: string) => void;
-    /** agent：主按钮文案为「让 Agent 按此构图/表情」；prompt：『加入提示词』；appearance：短剧外观字段，妆造直接写纯造型设定 */
+    /** agent：「让 Agent 按此构图/表情」；prompt：『加入提示词』；appearance：短剧角色本体外貌描述（写纯文本）；refine：短剧造型外观细化（追加/替换「外观细化：」块） */
     variant?: ReferenceVariant;
     /** 打开时默认选中的参考库；不传则沿用上次使用（首次为构图） */
     initialKind?: ReferenceKind;
@@ -129,7 +145,8 @@ function kindLabel(kind: ReferenceKind) {
     if (kind === "composition") return "构图";
     if (kind === "expression") return "表情";
     if (kind === "style") return "画风";
-    return "妆造";
+    if (kind === "wardrobe") return "妆造";
+    return "外观";
 }
 
 export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant = "prompt", initialKind, mode = "image", onApplied }: ReferencePickerDialogProps) {
@@ -172,7 +189,7 @@ export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant
             if (event.origin !== expectedOrigin) return;
             const frame = iframeRef.current;
             if (!frame || event.source !== frame.contentWindow) return;
-            const data = event.data as { type?: unknown; core?: unknown; text?: unknown; cardId?: unknown; name?: unknown; lookId?: unknown; kind?: unknown } | null;
+            const data = event.data as { type?: unknown; core?: unknown; text?: unknown; cardId?: unknown; name?: unknown; lookId?: unknown; kind?: unknown; entryIds?: unknown; cardName?: unknown } | null;
             if (!data) return;
             const previousPrompt = promptRef.current;
             const cardId = typeof data.cardId === "string" ? data.cardId : "";
@@ -230,6 +247,22 @@ export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant
                 const name = displayName || "妆造参考";
                 onAppliedRef.current?.({ kind: "wardrobe", lookId: typeof data.lookId === "string" ? data.lookId : "", name, text });
                 setUndoState({ previousPrompt, name, kind: "wardrobe" });
+            } else if (data.type === "appearance:apply") {
+                if (data.kind !== "role" && data.kind !== "refine" && data.kind !== "prompt") return;
+                const text = typeof data.text === "string" ? data.text.trim() : "";
+                if (!text) return;
+                // 角色本体外貌描述（variant=appearance）直接写纯外观文本；造型细化（variant=refine）
+                // 追加/替换「外观细化：」块（妆造间整套主体保留）；其余提示词框写入「外观要求：」多行块。
+                const next = variant === "appearance" ? text : variant === "refine" ? applyAppearanceRefinement(previousPrompt, text) : applyAppearanceToPrompt(previousPrompt, text);
+                if (next === previousPrompt) {
+                    onCloseRef.current();
+                    return;
+                }
+                onChangeRef.current(next);
+                const name = typeof data.cardName === "string" && data.cardName.trim() ? data.cardName.trim() : displayName || "外观参考";
+                const entryIds = Array.isArray(data.entryIds) ? data.entryIds.filter((item): item is string => typeof item === "string") : [];
+                onAppliedRef.current?.({ kind: "appearance", entryIds, name, text });
+                setUndoState({ previousPrompt, name, kind: "appearance" });
             } else {
                 return;
             }
@@ -273,7 +306,19 @@ export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant
                                 </button>
                             ))}
                         </div>
-                        <span className="reference-picker-hint">{variant === "appearance" ? "挑一套妆造，写进角色造型外观" : "看图找参考，选一张把要求加进当前提示词"}</span>
+                        <span className="reference-picker-hint">
+                            {variant === "refine" && activeKind === "appearance"
+                                ? "挑外观细化，加入这套造型"
+                                : activeKind === "appearance"
+                                  ? variant === "appearance"
+                                      ? "挑外观词条，写进角色外貌描述"
+                                      : "挑外观词条，把要求加进当前提示词"
+                                  : variant === "appearance"
+                                    ? "挑一套妆造，写进角色造型外观"
+                                    : variant === "refine"
+                                      ? "看图找参考，选一张把要求加进这套造型"
+                                      : "看图找参考，选一张把要求加进当前提示词"}
+                        </span>
                     </div>
                 }
                 rootClassName="reference-picker-drawer"
