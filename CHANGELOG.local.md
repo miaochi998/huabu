@@ -3,6 +3,15 @@
 > 每次发版追加：tag、commit、改动、验证结果、回滚方式。
 > 规则见项目根目录的 `AGENTS.md`（本仓库外，仅本机）。
 
+## v1.9.4-local.20270101-9（修复：人物角色 `?role=` 载入与资源目录就绪竞态）
+
+- **基准**：基于 `dev` `4e512f3d`；只改 `web/src/pages/character-studio/character-studio-page.tsx`；无后端/Schema 变更；无计费/模型变更。
+- **问题（-8 测试站 E2E 发现）**：从 `/character-roles` 点击「载入创作」跳到 `/character-studio?role=<id>` 时，角色列表比 `/yizi` manifest 先返回，`applyRecipeJson` 调 `ensureLibrary` 抛「资源目录尚未加载完成」，被 catch 成空目录 → 5 个参考全部被误判为不存在而忽略；提示词/风格/参数能恢复，但参考槽为 0。
+- **修复**：`?role=` 的 effect 在 `catalog.status === "loading"` 时直接 return，不标记已处理；等资源目录就绪（ready 或 error）后再执行配方恢复并清除 role 参数；依赖数组加入 `catalog.status`。
+- **测试**：`bun test test/character-studio.test.ts test/character-studio-p2.test.ts` 53 pass / 0 fail；typecheck、eslint、prettier 通过；`bun scripts/verify-before-push.mjs` 结果与真实复验待回填。
+- **上线 / E2E**：待回填。
+- **回滚**：纯前端单文件改动；回滚两机镜像到 `v1.9.4-local.20270101-8` 即可。
+
 ## v1.9.4-local.20270101-8（功能：人物角色创作 P2——结果页下一步、外部参考带入、人物角色资产页与画布/短剧入口）
 
 - **基准**：基于 `dev` `16244e18`；**只改前端 web/**（11 个文件修改 + 新增 character-roles 页面与 character-studio 的 P2 模块/弹窗 + 3 个测试文件）；无后端/Schema 变更（仍为 136）；无计费/模型变更；`/yizi` 不动。

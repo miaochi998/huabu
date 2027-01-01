@@ -722,6 +722,8 @@ export default function CharacterStudioPage() {
         const roleId = deepLink.roleId;
         if (!roleId || rolesLoading) return;
         if (handledRoleLinkRef.current === roleId) return;
+        // 角色列表可能早于 /yizi manifest 返回；等资源目录就绪再查库重建参考，否则全部参考会被当成目录中不存在而丢弃。
+        if (catalog.status === "loading") return;
         handledRoleLinkRef.current = roleId;
         const clearRoleParam = () => {
             const next = withoutSearchParam(searchParams, "role");
@@ -748,7 +750,7 @@ export default function CharacterStudioPage() {
             }
         })();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [deepLink.roleId, roles, rolesError, rolesLoading, searchParams, setSearchParams]);
+    }, [catalog.status, deepLink.roleId, roles, rolesError, rolesLoading, searchParams, setSearchParams]);
 
     const openRoleModal = (result: CharacterGenerationResult) => {
         const ids = resourceIdsFromOutputs(result.outputs);
