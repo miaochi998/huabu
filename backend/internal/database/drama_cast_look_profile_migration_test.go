@@ -7,8 +7,8 @@ import (
 )
 
 func TestDramaCastLookProfileMigrationPlan(t *testing.T) {
-	if CurrentSchemaVersion != 135 {
-		t.Fatalf("CurrentSchemaVersion = %d, want 135", CurrentSchemaVersion)
+	if CurrentSchemaVersion < 135 {
+		t.Fatalf("CurrentSchemaVersion = %d, want at least 135", CurrentSchemaVersion)
 	}
 	var target *migration
 	count := 0
@@ -28,8 +28,8 @@ func TestDramaCastLookProfileMigrationPlan(t *testing.T) {
 	if target.name != "drama_cast_look_profile" || target.checksum != "sha256:drama-cast-look-profile-v135" || target.apply == nil {
 		t.Fatalf("v135 migration metadata changed: %+v", *target)
 	}
-	if latest := schemaMigrations[len(schemaMigrations)-1].version; latest != 135 {
-		t.Fatalf("latest migration = %d, want 135", latest)
+	if latest := schemaMigrations[len(schemaMigrations)-1].version; latest < 135 {
+		t.Fatalf("latest migration = %d, want at least 135", latest)
 	}
 }
 
@@ -131,7 +131,7 @@ func TestDramaCastLookProfileMigrationUpgradeFromV134(t *testing.T) {
 		t.Fatalf("RequireSchemaVersion after upgrade: %v", err)
 	}
 	status, err := ReadSchemaStatus(db)
-	if err != nil || !status.Ready || status.Current != 135 || status.Expected != 135 {
+	if err != nil || !status.Ready || status.Current != CurrentSchemaVersion || status.Expected != CurrentSchemaVersion {
 		t.Fatalf("schema status after upgrade = %+v, %v", status, err)
 	}
 	if !db.Migrator().HasColumn(&model.DramaCast{}, "LookProfileJSON") {

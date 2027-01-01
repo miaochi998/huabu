@@ -154,6 +154,8 @@ func Models() []any {
 		&model.WorkbenchPreset{},
 		&model.PoseLibrarySource{},
 		&model.PoseLibraryItem{},
+		&model.CharacterStudioRecipe{},
+		&model.CharacterRole{},
 		&model.InspirationFeedEntry{},
 		&model.DiscoverCanvas{},
 		&model.DiscoverCanvasLike{},

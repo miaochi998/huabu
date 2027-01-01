@@ -53,6 +53,7 @@ export const jaJP: Messages = {
             canvas: "フリーキャンバス",
             toolboxImage: "画像生成",
             toolboxVideo: "動画生成",
+            characterStudio: "キャラクター作成",
             skills: "スキル",
             plugins: "プラグイン",
             assets: "アセット",

@@ -53,6 +53,7 @@ export const koKR: Messages = {
             canvas: "자유 캔버스",
             toolboxImage: "이미지 생성",
             toolboxVideo: "동영상 생성",
+            characterStudio: "캐릭터 제작",
             skills: "스킬",
             plugins: "플러그인",
             assets: "에셋",

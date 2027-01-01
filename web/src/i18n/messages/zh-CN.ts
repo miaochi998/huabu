@@ -54,6 +54,7 @@ export const zhCN = {
             canvas: "自由画布",
             toolboxImage: "图片生成",
             toolboxVideo: "视频生成",
+            characterStudio: "人物角色创作",
             skills: "技能",
             plugins: "插件",
             assets: "资产",

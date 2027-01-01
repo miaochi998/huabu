@@ -590,6 +590,8 @@ func migrations() []tableMigration {
 		migrateTable[model.InspirationFeedEntry]("inspiration_feed_entries"),
 		migrateTable[model.PoseLibrarySource]("pose_library_sources"),
 		migrateTable[model.PoseLibraryItem]("pose_library_items"),
+		migrateTable[model.CharacterStudioRecipe]("character_studio_recipes"),
+		migrateTable[model.CharacterRole]("character_roles"),
 		migrateTable[model.CloudAgentExecution]("cloud_agent_executions"),
 		migrateTable[model.CloudAgentHistoryArchive]("cloud_agent_history_archives"),
 		migrateTable[model.CloudAgentEventRecord]("cloud_agent_event_records"),

@@ -1,0 +1,1724 @@
+/* 人物角色创作（/character-studio）。
+   页面只组合全站 token：表面与文字来自 --user-*，选中态来自 --control-selected-*，状态色沿用既有语义 token。 */
+
+:is(.cs-shell, .cs-picker-root, .cs-menu-panel, .cs-preview-modal) {
+    --cs-panel: var(--user-surface);
+    --cs-muted: var(--user-surface-muted);
+    --cs-hover: var(--user-surface-hover);
+    --cs-line: var(--user-border);
+    --cs-line-strong: var(--user-border-strong);
+    --cs-ink: var(--user-ink);
+    --cs-ink-2: var(--user-ink-muted);
+    --cs-select-bg: var(--control-selected-bg);
+    --cs-select-fg: var(--control-selected-fg);
+    --cs-select-line: var(--control-selected-border);
+    --cs-motion: var(--motion-dur-base) var(--motion-ease-out);
+}
+
+/* ---------- 页面骨架 ---------- */
+.cs-page {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+.cs-page > div:first-child {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+}
+.cs-shell {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding: var(--space-3) var(--space-4) var(--space-4);
+    overflow: hidden;
+    background: var(--user-page-bg);
+    color: var(--cs-ink);
+}
+.cs-page-head {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+.cs-page-title {
+    min-width: 0;
+}
+.cs-page-title h1 {
+    margin: 0;
+    font-size: var(--fs-title);
+    font-weight: 600;
+    line-height: 1.3;
+}
+.cs-page-title p {
+    margin: 2px 0 0;
+    color: var(--cs-ink-2);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+}
+.cs-page-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+.cs-body {
+    display: grid;
+    flex: 1 1 auto;
+    grid-template-columns: minmax(0, 1fr) clamp(360px, 32vw, 440px);
+    gap: var(--space-3);
+    min-width: 0;
+    min-height: 0;
+}
+.cs-left {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    padding-right: 2px;
+}
+.cs-right {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: var(--r-2xl);
+    background: var(--cs-panel);
+}
+.cs-right-head {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4) var(--space-2);
+}
+.cs-right-head h2 {
+    margin: 0;
+    font-size: var(--fs-heading);
+    font-weight: 600;
+}
+.cs-right-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 0 var(--space-4) var(--space-2);
+    scrollbar-width: thin;
+}
+.cs-footer {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-top: 1px solid var(--cs-line);
+    background: var(--cs-panel);
+}
+.cs-estimate {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+.cs-estimate strong {
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+.cs-estimate span {
+    display: block;
+    max-width: 230px;
+    overflow: hidden;
+    color: var(--cs-ink-2);
+    font-size: var(--fs-caption);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cs-submit-wrap {
+    display: inline-flex;
+    flex: 0 0 auto;
+}
+.cs-submit {
+    min-width: 148px;
+}
+
+/* ---------- 通用小件 ---------- */
+.cs-hint {
+    margin: 0;
+    color: var(--cs-ink-2);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+}
+.cs-header-button,
+.cs-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--cs-line);
+    border-radius: var(--r-full);
+    background: transparent;
+    color: var(--cs-ink-2);
+    font-size: var(--fs-ui);
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background-color var(--cs-motion),
+        border-color var(--cs-motion),
+        color var(--cs-motion);
+}
+.cs-header-button:hover:not(:disabled),
+.cs-button:hover:not(:disabled) {
+    background: var(--cs-hover);
+    color: var(--cs-ink);
+}
+.cs-header-button:disabled,
+.cs-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+.cs-header-button svg,
+.cs-button svg {
+    width: 14px;
+    height: 14px;
+    flex: 0 0 auto;
+    stroke-width: 1.9;
+}
+.cs-button.is-primary {
+    border-color: var(--cs-select-line);
+    background: var(--cs-select-bg);
+    color: var(--cs-select-fg);
+}
+.cs-button.is-small {
+    height: 26px;
+    padding: 0 var(--space-2);
+    font-size: var(--fs-caption);
+}
+.cs-text-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 26px;
+    padding: 0 var(--space-2);
+    border: 0;
+    border-radius: var(--r-md);
+    background: transparent;
+    color: var(--cs-ink-2);
+    font-size: var(--fs-caption);
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background-color var(--cs-motion),
+        color var(--cs-motion);
+}
+.cs-text-button:hover:not(:disabled) {
+    background: var(--cs-muted);
+    color: var(--cs-ink);
+}
+.cs-text-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+.cs-text-button svg {
+    width: 13px;
+    height: 13px;
+    stroke-width: 1.9;
+}
+.cs-icon-button {
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex: 0 0 auto;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-md);
+    background: transparent;
+    color: var(--cs-ink-2);
+    cursor: pointer;
+    transition:
+        background-color var(--cs-motion),
+        color var(--cs-motion);
+}
+.cs-icon-button:hover:not(:disabled) {
+    background: var(--cs-muted);
+    color: var(--cs-ink);
+}
+.cs-icon-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.42;
+}
+.cs-icon-button svg {
+    width: 15px;
+    height: 15px;
+    stroke-width: 1.75;
+}
+.cs-spin {
+    animation: cs-spin 1s linear infinite;
+}
+.cs-icon {
+    width: 14px;
+    height: 14px;
+}
+@keyframes cs-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+.cs-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    min-width: 0;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--cs-line);
+    border-radius: var(--r-full);
+    background: transparent;
+    color: var(--cs-ink-2);
+    font-size: var(--fs-caption);
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background-color var(--cs-motion),
+        border-color var(--cs-motion),
+        color var(--cs-motion);
+}
+.cs-chip:hover {
+    background: var(--cs-muted);
+    color: var(--cs-ink);
+}
+.cs-chip[aria-pressed="true"],
+.cs-chip.is-active {
+    border-color: var(--cs-select-line);
+    background: var(--cs-select-bg);
+    color: var(--cs-select-fg);
+}
+.cs-chip.is-soft {
+    border-color: transparent;
+    background: var(--cs-muted);
+}
+.cs-chip.is-soft:hover {
+    background: var(--cs-hover);
+}
+.cs-chip-count {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.65;
+}
+.cs-tag {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    max-width: 100%;
+    padding: 0 var(--space-2);
+    overflow: hidden;
+    border-radius: var(--r-xs);
+    background: var(--cs-panel);
+    color: var(--cs-ink-2);
+    font-size: var(--fs-label);
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cs-tag.is-adult {
+    background: color-mix(in srgb, var(--status-error) 14%, transparent);
+    color: var(--status-error);
+    font-weight: 600;
+}
+.cs-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--r-md);
+    background: var(--cs-muted);
+    color: var(--cs-ink);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+.cs-banner.is-error {
+    background: color-mix(in srgb, var(--status-error) 10%, transparent);
+}
+.cs-banner.is-warning {
+    background: color-mix(in srgb, var(--status-warning, var(--product-accent-orange)) 14%, transparent);
+}
+.cs-banner.is-info {
+    color: var(--cs-ink-2);
+}
+.cs-inline-error {
+    display: block;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--status-error) 10%, transparent);
+    color: var(--cs-ink);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+.cs-inline-error a {
+    margin-left: var(--space-2);
+    color: var(--cs-ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.cs-banner .cs-text-button {
+    height: 24px;
+}
+.cs-thumb-fallback {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    height: 100%;
+    min-height: 64px;
+    padding: 8px;
+    background: var(--cs-muted);
+    color: var(--cs-ink-2);
+    font-size: var(--fs-label);
+    line-height: 1.4;
+    text-align: center;
+}
+.cs-thumb-fallback svg {
+    width: 22px;
+    height: 22px;
+    stroke-width: 1.6;
+}
+
+/* ---------- 参考组合 ---------- */
+.cs-board {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--r-2xl);
+    background: var(--cs-panel);
+}
+.cs-board-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+.cs-board-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-2);
+    min-width: 0;
+}
+.cs-board-title h2 {
+    margin: 0;
+    font-size: var(--fs-heading);
+    font-weight: 600;
+}
+.cs-count {
+    color: var(--cs-ink-2);
+    font-size: var(--fs-caption);
+    font-variant-numeric: tabular-nums;
+}
+.cs-count strong {
+    color: var(--cs-ink);
+}
+.cs-board-tools {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+.cs-adult-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--cs-ink-2);
+    font-size: var(--fs-caption);
+    white-space: nowrap;
+    cursor: pointer;
+}
+.cs-board-scroll {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+}
+.cs-slot-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+    padding-top: var(--space-2);
+}
+.cs-slot-group + .cs-slot-group {
+    border-top: 1px solid color-mix(in srgb, var(--cs-line) 70%, transparent);
+}
+.cs-slot-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+.cs-slot-head h3 {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    margin: 0;
+    font-size: var(--fs-ui);
+    font-weight: 600;
+}
+.cs-slot-count {
+    color: var(--cs-ink-2);
+    font-size: var(--fs-caption);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+}
+.cs-slot-hint {
+    color: var(--cs-ink-2);
+    font-size: var(--fs-label);
+}
+.cs-slot-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+    gap: var(--space-2);
+    min-width: 0;
+}
+.cs-ref-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid transparent;
+    border-radius: var(--r-lg);
+    background: var(--cs-muted);
+    transition: border-color var(--cs-motion);
+}
+.cs-ref-card:hover {
+    border-color: var(--cs-line);
+}
+.cs-ref-thumb {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    background: var(--cs-muted);
+    cursor: zoom-in;
+}
+.cs-ref-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.cs-ref-number {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    padding: 2px 6px;
+    border-radius: var(--r-xs);
+    background: rgba(16, 16, 20, 0.68);
+    color: #fff;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
+}
+.cs-ref-adult {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    padding: 2px 5px;
+    border-radius: var(--r-xs);
+    background: color-mix(in srgb, var(--status-error) 84%, #000);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+.cs-ref-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    padding: 6px 8px 8px;
+}
+.cs-ref-name {
+    overflow: hidden;
+    font-size: var(--fs-label);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cs-ref-meta {
+    overflow: hidden;
+    color: var(--cs-ink-2);
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cs-ref-sub {
+    overflow: hidden;
+    color: var(--cs-ink-2);
+    font-size: 11px;
+    opacity: 0.8;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cs-ref-variant {
+    display: flex;
+    gap: 4px;
+    margin-top: 2px;
+}
+.cs-ref-variant button {
+    flex: 1 1 0;
+    height: 22px;
+    padding: 0 4px;
+    border: 1px solid var(--cs-line);
+    border-radius: var(--r-xs);
+    background: transparent;
+    color: var(--cs-ink-2);
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
+}
+.cs-ref-variant button[aria-pressed="true"] {
+    border-color: var(--cs-select-line);
+    background: var(--cs-select-bg);
+    color: var(--cs-select-fg);
+}
+.cs-ref-remove {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(16, 16, 20, 0.68);
+    color: #fff;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity var(--cs-motion);
+}
+.cs-ref-card:hover .cs-ref-remove,
+.cs-ref-remove:focus-visible {
+    opacity: 1;
+}
+.cs-ref-card[data-slot="pose"] .cs-ref-remove {
+    top: 28px;
+}
+.cs-ref-remove svg {
+    width: 13px;
+    height: 13px;
+    stroke-width: 2;
+}
+.cs-slot-add-wrap {
+    display: block;
+    min-width: 0;
+}
+.cs-slot-add {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    min-height: 124px;
+    padding: 8px;
+    border: 1px dashed var(--cs-line);
+    border-radius: var(--r-lg);
+    background: transparent;
+    color: var(--cs-ink-2);
+    font-size: var(--fs-label);
+    line-height: 1.35;
+    text-align: center;
+    cursor: pointer;
+    transition:
+        background-color var(--cs-motion),
+        border-color var(--cs-motion),
+        color var(--cs-motion);
+}
+.cs-slot-add:hover:not(:disabled) {
+    border-color: var(--cs-line-strong);
+    background: var(--cs-hover);
+    color: var(--cs-ink);
+}
+.cs-slot-add:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+.cs-slot-add svg {
+    width: 18px;
+    height: 18px;
+    stroke-width: 1.8;
+}
+.cs-board-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    color: var(--cs-ink-2);
+    font-size: var(--fs-label);
+}
+.cs-catalog-version {
+    font-variant-numeric: tabular-nums;
+    opacity: 0.8;
+}
+
+/* ---------- 右侧设置 ---------- */
+.cs-settings {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.cs-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: var(--space-3) 0;
+}
+.cs-section + .cs-section {
+    border-top: 1px solid color-mix(in srgb, var(--cs-line) 70%, transparent);
+}
+.cs-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+.cs-section-head h3 {
+    margin: 0;
+    font-size: var(--fs-ui);
+    font-weight: 600;
+}
+.cs-section-hint {
+    color: var(--cs-ink-2);
+    font-size: var(--fs-label);
+    font-weight: 400;
+}
+.cs-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+.cs-field-label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-2);
+    font-size: var(--fs-caption);
+    font-weight: 600;
+}
+.cs-field-label small {
+    color: var(--cs-ink-2);
+    font-size: var(--fs-label);
+    font-weight: 400;
+}
+.cs-choice-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+.cs-count-chip {
+    min-width: 52px;
+    justify-content: center;
+}
+.cs-language-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--cs-ink-2);
+    font-size: var(--fs-label);
+    font-weight: 400;
+}
+.cs-final-tools {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+}
+.cs-prompt-state {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    margin-right: 4px;
+    padding: 0 6px;
+    border-radius: var(--r-xs);
+    background: var(--cs-muted);
+    color: var(--cs-ink-2);
+    font-size: 11px;
+    line-height: 1;
+}
+.cs-prompt-state.is-manual {
+    background: color-mix(in srgb, var(--status-warning, var(--product-accent-orange)) 18%, transparent);
+    color: var(--cs-ink);
+}
+.cs-final-prompt {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: var(--fs-caption);
+    line-height: 1.6;
+}
+.cs-final-foot {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+.cs-prompt-length {
+    flex: 0 0 auto;
+    color: var(--cs-ink-2);
+    font-size: var(--fs-label);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.cs-prompt-length.is-over {
+    color: var(--status-error);
+    font-weight: 600;
+}
+.cs-right :is(.image-size-picker) {
+    gap: 8px;
+}
+
+/* ---------- 选材抽屉 ---------- */
+.cs-picker-root .ant-drawer-body {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+}
+.cs-picker-root .ant-drawer-title {
+    font-size: var(--fs-heading);
+    font-weight: 600;
+}
+.cs-picker {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    background: var(--user-surface);
+    color: var(--cs-ink);
+}
+.cs-picker-head {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4) var(--space-3);
+    border-bottom: 1px solid var(--cs-line);
+}
+.cs-picker-classes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+}
+.cs-picker-class {
+    height: 34px;
+    padding: 0 var(--space-4);
+    border: 0;
+    border-radius: var(--r-full);
+    background: transparent;
+    color: var(--cs-ink-2);
+    font-size: var(--fs-ui);
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+        background-color var(--cs-motion),
+        color var(--cs-motion);
+}
+.cs-picker-class:hover {
+    background: var(--cs-muted);
+    color: var(--cs-ink);
+}
+.cs-picker-class.is-active {
+    background: var(--cs-select-bg);
+    color: var(--cs-select-fg);
+    box-shadow: inset 0 0 0 1px var(--cs-select-line);
+}
+.cs-picker-libs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.cs-picker-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+}
+.cs-picker-search {
+    flex: 1 1 240px;
+    max-width: 380px;
+}
+.cs-picker-summary {
+    color: var(--cs-ink-2);
+    font-size: var(--fs-caption);
+    font-variant-numeric: tabular-nums;
+}
+.cs-picker-facets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-height: 76px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+.cs-picker-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: var(--space-3) var(--space-4);
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+.cs-picker-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: 260px;
+    padding: var(--space-4);
+    color: var(--cs-ink-2);
+    font-size: var(--fs-caption);
+    line-height: 1.6;
+    text-align: center;
+}
+.cs-picker-state strong {
+    color: var(--cs-ink);
+    font-size: var(--fs-ui);
+}
+.cs-picker-state.is-error strong {
+    color: var(--status-error);
+}
+.cs-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+    gap: var(--space-3);
+    min-width: 0;
+}
+.cs-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid transparent;
+    border-radius: var(--r-lg);
+    background: var(--cs-muted);
+    transition:
+        border-color var(--cs-motion),
+        background-color var(--cs-motion);
+}
+.cs-card:hover {
+    border-color: var(--cs-line);
+}
+.cs-card.is-selected {
+    border-color: var(--cs-select-line);
+    background: color-mix(in srgb, var(--cs-select-bg) 55%, var(--cs-muted));
+}
+.cs-card-media {
+    position: relative;
+    aspect-ratio: 3 / 4;
+    background: var(--cs-muted);
+}
+.cs-card-thumb-button {
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: zoom-in;
+}
+.cs-card-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.cs-card-no {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    max-width: 62%;
+    padding: 2px 6px;
+    overflow: hidden;
+    border-radius: var(--r-xs);
+    background: rgba(16, 16, 20, 0.68);
+    color: #fff;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cs-card-adult {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 2px 6px;
+    border-radius: var(--r-xs);
+    background: color-mix(in srgb, var(--status-error) 84%, #000);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+.cs-card-check {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--cs-select-fg);
+    color: var(--cs-select-bg);
+}
+.cs-card-check svg {
+    width: 14px;
+    height: 14px;
+    stroke-width: 2.4;
+}
+.cs-card-body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: var(--space-2);
+}
+.cs-card-name {
+    overflow: hidden;
+    font-size: var(--fs-caption);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cs-card-sub {
+    overflow: hidden;
+    color: var(--cs-ink-2);
+    font-size: var(--fs-label);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cs-card-variants,
+.cs-card-angles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.cs-card-variants button,
+.cs-card-angles button {
+    height: 22px;
+    padding: 0 6px;
+    border: 1px solid var(--cs-line);
+    border-radius: var(--r-xs);
+    background: transparent;
+    color: var(--cs-ink-2);
+    font-size: 11px;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.cs-card-variants button[aria-pressed="true"],
+.cs-card-angles button[aria-pressed="true"] {
+    border-color: var(--cs-select-line);
+    background: var(--cs-select-bg);
+    color: var(--cs-select-fg);
+}
+.cs-card-add {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 30px;
+    margin-top: auto;
+    border: 0;
+    border-radius: var(--r-md);
+    background: var(--cs-panel);
+    color: var(--cs-ink);
+    font-size: var(--fs-caption);
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+        background-color var(--cs-motion),
+        color var(--cs-motion);
+}
+.cs-card-add:hover {
+    background: var(--cs-hover);
+}
+.cs-card-add.is-selected {
+    background: var(--cs-select-bg);
+    color: var(--cs-select-fg);
+}
+.cs-card-add svg {
+    width: 13px;
+    height: 13px;
+    stroke-width: 2;
+}
+.cs-picker-foot {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-4);
+    border-top: 1px solid var(--cs-line);
+}
+.cs-picker-foot-info {
+    color: var(--cs-ink-2);
+    font-size: var(--fs-caption);
+    font-variant-numeric: tabular-nums;
+}
+.cs-picker-pager {
+    display: inline-flex;
+    gap: var(--space-2);
+}
+
+/* ---------- 预览弹窗 ---------- */
+.cs-preview {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: var(--space-4);
+}
+.cs-preview-media {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    max-height: 70vh;
+    overflow: hidden;
+    border-radius: var(--r-lg);
+    background: var(--cs-muted);
+}
+.cs-preview-media img {
+    display: block;
+    max-width: 100%;
+    max-height: 70vh;
+    object-fit: contain;
+}
+.cs-preview-info {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+}
+.cs-preview-tags,
+.cs-preview-angles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.cs-preview-sub {
+    margin: 0;
+    color: var(--cs-ink);
+    font-size: var(--fs-ui);
+    font-weight: 500;
+}
+.cs-preview-desc {
+    max-height: 32vh;
+    margin: 0;
+    overflow-y: auto;
+    color: var(--cs-ink-2);
+    font-size: var(--fs-caption);
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+.cs-preview-single {
+    display: flex;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: var(--r-lg);
+    background: var(--cs-muted);
+}
+.cs-preview-single img {
+    display: block;
+    max-width: 100%;
+    max-height: 72vh;
+    object-fit: contain;
+}
+
+/* ---------- 生成结果 ---------- */
+.cs-results {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--r-2xl);
+    background: var(--cs-panel);
+}
+.cs-results-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+.cs-results-head h2 {
+    margin: 0;
+    font-size: var(--fs-heading);
+    font-weight: 600;
+}
+.cs-results-count {
+    color: var(--cs-ink-2);
+    font-size: var(--fs-caption);
+    font-variant-numeric: tabular-nums;
+}
+.cs-results-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    padding: 32px var(--space-4);
+    color: var(--cs-ink-2);
+    font-size: var(--fs-caption);
+    line-height: 1.6;
+    text-align: center;
+}
+.cs-results-empty svg {
+    width: 28px;
+    height: 28px;
+    stroke-width: 1.5;
+}
+.cs-results-empty strong {
+    color: var(--cs-ink);
+    font-size: var(--fs-ui);
+}
+.cs-results-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+}
+.cs-result-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: var(--space-3);
+    border: 1px solid transparent;
+    border-radius: var(--r-lg);
+    background: var(--cs-muted);
+}
+.cs-result-card.is-failed {
+    border-color: color-mix(in srgb, var(--status-error) 24%, transparent);
+}
+.cs-result-head {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+.cs-result-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+}
+.cs-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: var(--r-full);
+    background: var(--cs-panel);
+    color: var(--cs-ink-2);
+    font-size: var(--fs-label);
+    font-weight: 500;
+    white-space: nowrap;
+}
+.cs-status-badge svg {
+    width: 12px;
+    height: 12px;
+}
+.cs-status-badge.is-succeeded {
+    color: var(--product-accent-green, var(--cs-ink));
+}
+.cs-status-badge.is-failed,
+.cs-status-badge.is-cancelled {
+    color: var(--status-error);
+}
+.cs-result-model {
+    max-width: 260px;
+    overflow: hidden;
+    font-size: var(--fs-caption);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cs-result-time {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--cs-ink-2);
+    font-size: var(--fs-label);
+    font-variant-numeric: tabular-nums;
+}
+.cs-result-time svg {
+    width: 12px;
+    height: 12px;
+}
+.cs-result-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.cs-result-taskid {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    max-width: 240px;
+}
+.cs-result-outputs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    min-width: 0;
+}
+.cs-result-outputs.is-multi {
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+.cs-result-output {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+}
+.cs-result-media {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    max-height: 420px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: var(--r-lg);
+    background: var(--cs-panel);
+    cursor: zoom-in;
+}
+.cs-result-media .cs-thumb-fallback {
+    min-height: 200px;
+}
+.cs-result-img {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 420px;
+    object-fit: contain;
+}
+.cs-result-output-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+.cs-result-output-label {
+    color: var(--cs-ink-2);
+    font-size: var(--fs-label);
+}
+.cs-result-placeholder {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border-radius: var(--r-md);
+    background: var(--cs-panel);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+.cs-result-placeholder svg {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+}
+.cs-result-placeholder.is-error {
+    background: color-mix(in srgb, var(--status-error) 8%, transparent);
+    color: var(--status-error);
+}
+.cs-result-pending {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 200px;
+    overflow: hidden;
+    border-radius: var(--r-lg);
+    background: var(--cs-panel);
+}
+.cs-result-shimmer {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--cs-ink) 8%, transparent) 50%, transparent 80%);
+    background-size: 200% 100%;
+    animation: cs-shimmer 1.6s linear infinite;
+}
+.cs-result-pending-text {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--cs-ink-2);
+    font-size: var(--fs-caption);
+}
+.cs-result-pending-text svg {
+    width: 14px;
+    height: 14px;
+}
+@keyframes cs-shimmer {
+    from {
+        background-position: 200% 0;
+    }
+    to {
+        background-position: -200% 0;
+    }
+}
+.cs-result-slots {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    color: var(--cs-ink-2);
+    font-size: var(--fs-label);
+    line-height: 1.5;
+}
+.cs-result-label {
+    flex: 0 0 auto;
+}
+.cs-result-slots ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.cs-result-slots li {
+    overflow-wrap: anywhere;
+}
+.cs-result-prompt {
+    color: var(--cs-ink-2);
+    font-size: var(--fs-label);
+}
+.cs-result-prompt summary {
+    width: max-content;
+    padding: 2px 0;
+    cursor: pointer;
+}
+.cs-result-prompt pre {
+    max-height: 180px;
+    margin: var(--space-2) 0 0;
+    padding: var(--space-2);
+    overflow-y: auto;
+    border-radius: var(--r-md);
+    background: var(--cs-panel);
+    color: var(--cs-ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: var(--fs-label);
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+.cs-result-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+
+/* ---------- 方案 / 角色菜单 ---------- */
+.cs-menu-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    width: 340px;
+    max-width: calc(100vw - 32px);
+    max-height: 420px;
+    overflow-y: auto;
+    color: var(--cs-ink);
+    scrollbar-width: thin;
+}
+.cs-menu-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+.cs-menu-head strong {
+    font-size: var(--fs-ui);
+    font-weight: 600;
+}
+.cs-menu-error {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: var(--space-2);
+    border-radius: var(--r-md);
+    background: color-mix(in srgb, var(--status-error) 10%, transparent);
+    color: var(--cs-ink);
+    font-size: var(--fs-caption);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+.cs-menu-empty {
+    padding: var(--space-3) var(--space-2);
+    color: var(--cs-ink-2);
+    font-size: var(--fs-caption);
+    line-height: 1.6;
+    text-align: center;
+}
+.cs-menu-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.cs-menu-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: var(--space-2);
+    border-radius: var(--r-md);
+    transition: background-color var(--cs-motion);
+}
+.cs-menu-item:hover {
+    background: var(--cs-muted);
+}
+.cs-menu-item.is-active {
+    background: var(--cs-select-bg);
+    color: var(--cs-select-fg);
+}
+.cs-menu-item-main {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+.cs-menu-item-main strong {
+    overflow: hidden;
+    font-size: var(--fs-caption);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cs-menu-item-main span {
+    color: var(--cs-ink-2);
+    font-size: var(--fs-label);
+    font-variant-numeric: tabular-nums;
+}
+.cs-menu-item.is-active .cs-menu-item-main span {
+    color: inherit;
+    opacity: 0.75;
+}
+.cs-menu-item-actions {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 2px;
+}
+.cs-role-cover {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: var(--r-md);
+    background: var(--cs-muted);
+    cursor: zoom-in;
+}
+.cs-role-cover-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.cs-role-cover-empty {
+    color: var(--cs-ink-2);
+    cursor: default;
+}
+.cs-role-cover-empty svg {
+    width: 20px;
+    height: 20px;
+    stroke-width: 1.6;
+}
+.cs-role-cover .cs-thumb-fallback {
+    min-height: 0;
+    padding: 2px;
+    font-size: 10px;
+}
+.cs-role-cover .cs-thumb-fallback svg {
+    display: none;
+}
+
+/* ---------- 保存弹窗 ---------- */
+.cs-modal-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding-top: var(--space-1);
+}
+.cs-modal-form label,
+.cs-modal-form .cs-field-label {
+    color: var(--cs-ink);
+    font-size: var(--fs-caption);
+    font-weight: 600;
+}
+.cs-role-covers {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: var(--space-2);
+}
+.cs-role-cover-option {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 6px;
+    border: 1px solid var(--cs-line);
+    border-radius: var(--r-md);
+    background: var(--cs-muted);
+    color: var(--cs-ink-2);
+    font-size: var(--fs-label);
+    cursor: pointer;
+}
+.cs-role-cover-option img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    object-fit: cover;
+    border-radius: var(--r-xs);
+}
+.cs-role-cover-option.is-active {
+    border-color: var(--cs-select-line);
+    background: var(--cs-select-bg);
+    color: var(--cs-select-fg);
+}
+
+/* ---------- 可访问性 ---------- */
+:is(.cs-shell, .cs-picker, .cs-menu-panel, .cs-preview-modal) button:focus-visible,
+:is(.cs-shell, .cs-picker, .cs-menu-panel, .cs-preview-modal) [role="tab"]:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 1279px) {
+    .cs-body {
+        grid-template-columns: minmax(0, 1fr) clamp(340px, 36vw, 400px);
+    }
+}
+@media (max-width: 1080px) {
+    .cs-shell {
+        overflow-y: auto;
+        scrollbar-width: thin;
+    }
+    .cs-body {
+        display: flex;
+        flex-direction: column;
+        flex: 0 0 auto;
+        min-height: 0;
+    }
+    .cs-left {
+        overflow: visible;
+    }
+    .cs-right {
+        flex: 0 0 auto;
+        overflow: visible;
+    }
+    .cs-right-scroll {
+        overflow: visible;
+    }
+    .cs-footer {
+        position: sticky;
+        bottom: 0;
+        z-index: 2;
+        border-radius: 0 0 var(--r-2xl) var(--r-2xl);
+    }
+    .cs-estimate span {
+        max-width: 180px;
+    }
+}
+@media (max-width: 720px) {
+    .cs-shell {
+        padding: var(--space-2);
+    }
+    .cs-preview {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .cs-card-grid {
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: var(--space-2);
+    }
+    .cs-slot-grid {
+        grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    }
+    .cs-ref-remove {
+        opacity: 1;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .cs-spin {
+        animation-duration: 2.4s;
+    }
+    .cs-result-shimmer {
+        animation: none;
+    }
+    .cs-shell *,
+    .cs-picker *,
+    .cs-menu-panel * {
+        transition: none !important;
+    }
+}

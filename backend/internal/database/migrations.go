@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-const CurrentSchemaVersion int64 = 135
+const CurrentSchemaVersion int64 = 136
 
 const baselineSchemaChecksum = "sha256:open-ai-canvas-schema-v1-20260830"
 const schemaMigrationAppliedAtIndexChecksum = "sha256:schema-migrations-applied-at-index-v2-20260830"
@@ -442,6 +442,10 @@ var schemaMigrations = []migration{
 	{version: 133, name: "resource_objects_backfill", checksum: "sha256:resource-objects-backfill-v133", apply: migrateResourceObjects},
 	{version: 134, name: "user_appearances", checksum: "sha256:user-appearances-v134", apply: func(tx *gorm.DB) error { return tx.AutoMigrate(&model.UserAppearance{}) }},
 	{version: 135, name: "drama_cast_look_profile", checksum: "sha256:drama-cast-look-profile-v135", apply: addColumnsIfTableExistsMigration(&model.DramaCast{}, "LookProfileJSON")},
+	{version: 136, name: "character_studio_recipes_roles", checksum: "sha256:character-studio-v136", apply: func(tx *gorm.DB) error {
+		// 人物角色创作：用户自己的方案与人物角色资产，只建新表；不改写既有表。
+		return tx.AutoMigrate(&model.CharacterStudioRecipe{}, &model.CharacterRole{})
+	}},
 }
 
 func migrateCreditSourceBuckets(tx *gorm.DB) error {
