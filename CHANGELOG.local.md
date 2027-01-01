@@ -8,8 +8,9 @@
 - **基准**：基于 `dev` `4e512f3d`；只改 `web/src/pages/character-studio/character-studio-page.tsx`；无后端/Schema 变更；无计费/模型变更。
 - **问题（-8 测试站 E2E 发现）**：从 `/character-roles` 点击「载入创作」跳到 `/character-studio?role=<id>` 时，角色列表比 `/yizi` manifest 先返回，`applyRecipeJson` 调 `ensureLibrary` 抛「资源目录尚未加载完成」，被 catch 成空目录 → 5 个参考全部被误判为不存在而忽略；提示词/风格/参数能恢复，但参考槽为 0。
 - **修复**：`?role=` 的 effect 在 `catalog.status === "loading"` 时直接 return，不标记已处理；等资源目录就绪（ready 或 error）后再执行配方恢复并清除 role 参数；依赖数组加入 `catalog.status`。
-- **测试**：`bun test test/character-studio.test.ts test/character-studio-p2.test.ts` 53 pass / 0 fail；typecheck、eslint、prettier 通过；`bun scripts/verify-before-push.mjs` 结果与真实复验待回填。
-- **上线 / E2E**：待回填。
+- **测试**：`bun test test/character-studio.test.ts test/character-studio-p2.test.ts` 53 pass / 0 fail；typecheck、eslint、prettier 通过；`bun scripts/verify-before-push.mjs`（HEAD `d42e0d78`）**13 项、0 失败**（191.8s，并行 10）。
+- **上线**：Actions `huabu-release` run **53162875706 success**；web/backend 同 tag `v1.9.4-local.20270101-9`（web index `sha256:09eb0e6e973521a20f17ba2b3ebec5ca8254b4319aacd006e5a141bc3c176593`、backend index `sha256:5a2a2fa55f26d40c0eef6222d6b5050a8f6b46bc03e22b4ff9058655c1331746`）。测试机升级前备份 `2027-01-02_000809` rc=0、`.env` 备份 `.env.bak.pre-cs-p2fix-20270102`；升级后 healthy、ready=true、build `-9`、Schema 136/136。生产机升级前备份 `2027-01-02_001127` rc=0（config 2,205 B、data、pg dump）、`.env` 备份 `.env.bak.pre-cs-p2-20270102`；升级后 healthy、ready=true、build `-9`、Schema 136/136；`/`、`/character-studio`、`/character-roles`、`/yizi/catalogs/current/manifest.json`、`/appearance/`、`/wardrobe/` 均 200。生产直接由 -7 升至 -9（含 P2 全部功能与本次修复）。
+- **测试站 E2E 复验（-9，0 报错）**：`/character-studio?role=dda6291262112639e9b5579329f3de99` → URL 清为 `/character-studio`，参考槽恢复 **5 张**（图1 短发·正脸、图2 大衣+荷叶边针织牛仔短裙、图3 后仰坐·单膝立起、图4 怒视、图5 现代客厅（白天）），5 张缩略图全部加载成功（400/360/300/960/300px），最终提示词完整含参考说明；`?from=drama&projectId=demo-project&castName=测试角色` 显示提示条「从短剧带入：角色 测试角色；生成完成后可在结果卡点击「用于短剧角色」回填。」；截图 `e2e-p2/08-角色载入修复后.png`、`09-短剧带入提示.png`。
 - **回滚**：纯前端单文件改动；回滚两机镜像到 `v1.9.4-local.20270101-8` 即可。
 
 ## v1.9.4-local.20270101-8（功能：人物角色创作 P2——结果页下一步、外部参考带入、人物角色资产页与画布/短剧入口）
@@ -36,7 +37,13 @@
   - 短剧：`CastCreateDialog` 在设定类型=角色时显示「去人物角色创作」链接（带实时名称）→ `/character-studio?from=drama&projectId=&castName=`；角色编辑面板 `.drama-editor-actions` 对角色本体加同名入口并带 `castId`。原保存/取消/校验逻辑未动。
 - **测试**：`web/test/character-studio-p2.test.ts` 14 pass（81 expect：deep-link/external 往返/result-handoff 资产结构校验）；`web/test/character-roles.test.ts` 21 pass（140 expect）；`web/test/character-studio-entries.test.ts` 11 pass（42 expect）；连同既有 `character-studio.test.ts` 共 **85 pass / 0 fail**；相关回归 `asset-header-button-style`、`assets-collection-layout` 3 pass、画布/创作/模型相关 60 pass、`drama-cast-*`/`canvas-character-menu` 3 pass；`bun run typecheck`、`bun run build`（✓ built）、eslint、prettier 通过。
 - **推送前验证**：`bun scripts/verify-before-push.mjs`（HEAD `127548ff`，Bun 1.3.9）**13 项、0 失败**（192.9s，并行 10）；本地未覆盖同前（Payment 双架构、golangci-lint、PG/Redis 5 用例由 CI 兜底）。
-- **上线 / E2E / 文档**：待回填。
+- **上线**：Actions `huabu-release` run **53161152553 success**；web/backend 同 tag `v1.9.4-local.20270101-8`（web index `sha256:1eba3663f8c33b7542622d7574ae1cf26c15bf61ebdd17effc1eeb304368b53f`、backend index `sha256:2074f8a4112e66e075ce36026694b1d6d862d25b2e93c9163d8e24e4d4ff1829`）。测试机升级前备份 `2027-01-01_235413` rc=0；升级后 healthy、ready=true、build `-8`、Schema 136/136；`.env` 备份 `.env.bak.pre-cs-p2-20270101`。**生产未部署 -8**（E2E 发现 `?role=` 竞态，修复后生产直接上 -9）。
+- **测试站 E2E（v1.9.4-local.20270101-8，0 pageerror；证据 `docs/人物角色创作集成-20270101/e2e-p2/`：01–09 截图、e2e.json、e2e.mjs、role-recheck.json/mjs）**：
+  - 资产页 `/assets` 头部出现「人物角色」按钮 → 点击进入 `/character-roles`，标题「人物角色」，1 个测试角色卡片显示封面/名称/图片数/模型/时间；点「查看详情」弹窗显示全部图片、提示词、生成设置、参考槽位、模型快照。
+  - 外部带入：`/character-studio?from=canvas&canvasId=canvas-e2e&resourceId=c22114872dfb3b888a0599ea3c757f58&name=画布图片-E2E` → 人物槽出现图1「画布图片-E2E · 来自画布」，缩略图从 `/api/resources/<rid>/file?variant=thumbnail` 成功加载（512px），最终提示词为人物形象参考说明 + 默认描述。
+  - 结果页：仅人物参考重新生成 1 张，12 秒完成；结果卡「做成视频」「发送到画布」「用于短剧角色」「保存为人物角色」按钮均出现（各 1）。点「发送到画布」→ 弹窗列出「新建画布 / 自由画布 2 / 自由画布 1」→ 默认新建并点「发送到画布」→ 跳转到 `/canvas/R79sTNBbZmigtnvUt9r5m`（新画布「自由画布 3」），画布中成功出现图片节点「人物角色-01-01 23:58」1024×1024；结果图已登记素材库并同步远端。
+  - 发现并修复：`?role=<id>` 首次测试时仅恢复提示词/参数，5 个参考为 0（资源目录 manifest 未就绪导致 ensureLibrary 抛错被吞）→ -9 修复并复验通过（见下）。
+  - 观察：画布页出现 websocket `/api/canvas-projects/<id>/realtime` 404 与少量资源 404 控制台噪声（画布功能与结果图显示正常）；「用于短剧角色」弹窗因测试账号无短剧项目未做真实回填，URL/API 由单测覆盖。测试角色 `E2E-P2-人物角色` 已 DELETE（剩余 0），测试画布 `R79sTNBbZmigtnvUt9r5m` 已 DELETE，临时管理员会话已清理（auth_sessions 4）；测试站保留本次 1 张生成图任务记录（1 积分）。
 - **回滚**：纯前端改动，无 Schema/数据变更；回滚两机镜像到 `v1.9.4-local.20270101-7` 即可。新页面/入口不影响既有功能；画布 handoff 使用既有 `?mode=handoff&asset=` 机制，不修改画布数据格式。
 
 ## v1.9.4-local.20270101-7（修复：人物角色创作默认描述随环境/光影参考动态变化）
