@@ -3,6 +3,33 @@
 > 每次发版追加：tag、commit、改动、验证结果、回滚方式。
 > 规则见项目根目录的 `AGENTS.md`（本仓库外，仅本机）。
 
+## v1.9.4-local.20270101-8（功能：人物角色创作 P2——结果页下一步、外部参考带入、人物角色资产页与画布/短剧入口）
+
+- **基准**：基于 `dev` `16244e18`；**只改前端 web/**（11 个文件修改 + 新增 character-roles 页面与 character-studio 的 P2 模块/弹窗 + 3 个测试文件）；无后端/Schema 变更（仍为 136）；无计费/模型变更；`/yizi` 不动。
+- **结果卡「下一步」**（`ResultGallery.tsx`、`character-studio-page.tsx`、`CanvasHandoffModal.tsx`、`DramaCastModal.tsx`、`result-handoff.ts`）：
+  - 「做成视频」→ `/toolbox/video?ref=<resourceId>`（复用视频工作台既有带入，生成图放到首帧/参考）。
+  - 「发送到画布」→ 弹窗选「新建画布」或已有画布；结果图先登记为用户素材（`useAssetStore.addAsset`，title「人物角色-MM-DD HH:mm」，`storageKey=resource:<id>`，source `character-studio`，按 storageKey 去重；`flushAssetStorePersistence` + 登录时 `saveRemoteUserDataNow([])`），成功后跳转 `/canvas?mode=handoff&asset=<assetId>`（新画布）或 `/canvas/<canvasId>?mode=handoff&asset=<assetId>`；失败留在弹窗明确报错。
+  - 「用于短剧角色」→ 弹窗加载短剧项目 `listDramas`（pageSize 100）与角色 `listDramaCast`（仅 `kind==="character"`），调用 `setDramaCastImage(projectId, castId, resourceId, false)` 回填参考图（不重算分镜）；成功给「打开短剧」→ `/projects/<id>`；来自 `?from=drama` 时尝试预选。
+  - 多输出时先选「结果 N」目标图；仅 succeeded 且有 resourceId/url 显示下一步；无资源 ID 禁用并提示。
+- **外部参考与 URL 带入**（`deep-link.ts`、`external-reference.ts`、`recipe-restore.ts`、`generation.ts`、`SlotBoard.tsx`）：
+  - `/character-studio?from=canvas&canvasId=&resourceId=&name=`：模型就绪后把画布图片加入人物槽（`lib:"external"`、`assetId:resourceId`、`uid:external:<rid>`、`imageUrl=/api/resources/<rid>/file`、缩略 `?variant=thumbnail`），遵守去重/槽位/模型上限；参考卡显示「来自画布」。
+  - 外部参考生成时**不重复上传**（`uploadCharacterReferences` 直接复用 resourceId）；方案/角色 recipe 往返时 `restoreRecipeReferences` 对 external 不查目录、按保存字段重建；目录素材仍按 lib+assetId 查库。
+  - `?from=drama&projectId=&castName=&castId=`：页面顶部非阻塞提示条，不自动改提示词/槽位；同上下文传给短剧回填弹窗。
+  - `?role=<roleId>`：角色列表加载后按既有载入方案流程恢复 recipe（槽位/风格/镜头/参数/模型/提示词），随后清除 role 参数；失败提示。
+  - 「我的角色」菜单底部新增「管理全部人物角色」→ `/character-roles`。
+- **新增人物角色资产页 `/character-roles`**（`web/src/pages/character-roles/**`：index.tsx、role-format.ts、role-detail-modal.tsx、role-image.tsx、character-roles.css）：
+  - 路由 `/character-roles`（RequireAuth + RequireFeature `imageWorkbenchEnabled` + deferred lazy）；资产页 (`/assets`) 头部新增「人物角色」按钮入口。
+  - 列表来自 `listCharacterRoles`：封面 `resourceFileUrl?=thumbnail`（失败回退原图/占位）、名称、图片数、模型、时间；名称搜索；加载/错误重试/空态。
+  - 详情弹窗：全部图片（主图标记、可放大预览）、提示词（finalPrompt/customPrompt）+ 复制、风格/镜头/画幅/数量/语言、参考槽位摘要（external 标「画布图片」）、模型快照（model/modelLabel/时间/taskId/logicalModelId/channelId/parameters）。
+  - 操作：载入创作 → `/character-studio?role=<id>`；重命名（PATCH 只传 name，trim 1..120）；删除（确认弹窗说明只删角色记录不删图片资源，DELETE 后移除）；非法 JSON/缺字段容错。
+- **画布/短剧侧入口**（`canvas-node-prompt-panel.tsx`、`cast-create-dialog.tsx`、`panels.tsx`）：
+  - 画布：图片节点（能由 `node.metadata.storageKey` 解析出 resourceId、非放大编辑弹窗）在节点提示词面板头部新增「带入人物角色创作」（aria-label 同名），新标签打开 `/character-studio?from=canvas&canvasId=<画布id>&resourceId=<rid>&name=<节点标题>`；画布 id 由路由 `/canvas/:id`（含 `/teams/:teamId` 前缀）解析，兜底 props.projectId。视频/文本/生成中无资源节点不显示。
+  - 短剧：`CastCreateDialog` 在设定类型=角色时显示「去人物角色创作」链接（带实时名称）→ `/character-studio?from=drama&projectId=&castName=`；角色编辑面板 `.drama-editor-actions` 对角色本体加同名入口并带 `castId`。原保存/取消/校验逻辑未动。
+- **测试**：`web/test/character-studio-p2.test.ts` 14 pass（81 expect：deep-link/external 往返/result-handoff 资产结构校验）；`web/test/character-roles.test.ts` 21 pass（140 expect）；`web/test/character-studio-entries.test.ts` 11 pass（42 expect）；连同既有 `character-studio.test.ts` 共 **85 pass / 0 fail**；相关回归 `asset-header-button-style`、`assets-collection-layout` 3 pass、画布/创作/模型相关 60 pass、`drama-cast-*`/`canvas-character-menu` 3 pass；`bun run typecheck`、`bun run build`（✓ built）、eslint、prettier 通过。
+- **推送前验证**：`bun scripts/verify-before-push.mjs`（HEAD `127548ff`，Bun 1.3.9）**13 项、0 失败**（192.9s，并行 10）；本地未覆盖同前（Payment 双架构、golangci-lint、PG/Redis 5 用例由 CI 兜底）。
+- **上线 / E2E / 文档**：待回填。
+- **回滚**：纯前端改动，无 Schema/数据变更；回滚两机镜像到 `v1.9.4-local.20270101-7` 即可。新页面/入口不影响既有功能；画布 handoff 使用既有 `?mode=handoff&asset=` 机制，不修改画布数据格式。
+
 ## v1.9.4-local.20270101-7（修复：人物角色创作默认描述随环境/光影参考动态变化）
 
 - **基准**：基于 `dev` `c8d14411`；只改前端 `web/src/pages/character-studio/` 与 `web/test/character-studio.test.ts`；无后端/Schema 变更（仍为 136）；无计费/模型变更。
