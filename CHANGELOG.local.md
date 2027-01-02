@@ -3,6 +3,15 @@
 > 每次发版追加：tag、commit、改动、验证结果、回滚方式。
 > 规则见项目根目录的 `AGENTS.md`（本仓库外，仅本机）。
 
+## v1.9.4-local.20270102-13（修复：提示词含「人物角色创作…短剧」等正常描述误触发短剧创建动作契约，导致已完成的 Agent 运行被标记失败）
+
+- **基准**：基于 `dev` `b85860a8`；只改后端 `internal/app/cloud_agent_action_contract.go` 与 `_test.go`；无 Schema/计费/前端/skill 变更。
+- **问题（-12 测试站完整小影 E2E 暴露）**：真实任务全部完成（生成成功、资产已保存），但页面末尾出现「Agent 执行失败：用户要求的实际操作尚未完成，Agent 未获得真实成功回执」。根因既有 `cloudAgentActionContractDirectDramaCreate` 用 `strings.ContainsAny(text,"创建新建建立")` 按单字判断——提示词含「人物角色创作」（含“创”）且出现「短剧」（哪怕是「不要发送到画布或短剧」）就会误设 `RequiredTool=DramaProjectCreate`；本轮工具不会创建短剧，最终被判定失败。
+- **修复**：`cloudAgentActionContractDirectDramaCreate` 改为短语/邻域判断：`做成短剧/导入短剧/生成短剧` 直接命中；`创建/新建/建立` 必须与「短剧」出现在同一短句（中间最多 12 个字符且不跨标点）才要求 `DramaProjectCreate`。保留既有「创建一个短剧项目」等真实创建意图判定。
+- **测试**：`go test ./internal/app -run 'TestCloudAgentActionContract' -count=1` ok（0.47s，新增反例「人物角色创作…不要发送到画布或短剧」与正例「新建短剧/建立短剧作品/帮我新建一个短剧项目」）；推送前 verify 结果待回填。
+- **上线 / 复验 / 文档**：待回填。
+- **回滚**：后端单点改动，回滚镜像到 `v1.9.4-local.20270102-12` 即可。
+
 ## v1.9.4-local.20270102-12（修复：character_studio_task_get 支持 waitSeconds 等待任务终态）
 
 - **基准**：基于 `dev` `7ab833ce`；只改后端 `internal/app/character_studio_agent_generate.go`、`cloud_agent_tools.go`、golden（schema 增加可选 `waitSeconds`）；无 Schema/计费/前端变更。

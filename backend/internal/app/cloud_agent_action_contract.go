@@ -67,7 +67,33 @@ func cloudAgentActionContractDirectDramaCreate(text string) bool {
 	if strings.Contains(text, "做成短剧") || strings.Contains(text, "导入短剧") || strings.Contains(text, "生成短剧") {
 		return true
 	}
-	return strings.ContainsAny(text, "创建新建建立") && strings.Contains(text, "短剧")
+	// 只有「创建/新建/建立」与「短剧」在同一短句内相邻时才算直接创建意图。
+	// 不能用 ContainsAny 按单字判断：提示词里出现「人物角色创作」「不要发送到画布或短剧」
+	// 这类正常描述时会误触发短剧创建契约，导致已完成的任务被标记失败。
+	for _, verb := range []string{"创建", "新建", "建立"} {
+		for offset := 0; offset < len(text); {
+			index := strings.Index(text[offset:], verb)
+			if index < 0 {
+				break
+			}
+			index += offset
+			rest := text[index+len(verb):]
+			runes := []rune(rest)
+			window := runes
+			if len(window) > 12 {
+				window = window[:12]
+			}
+			clause := string(window)
+			if cut := strings.IndexAny(clause, "，。；！？,.;!?\n"); cut >= 0 {
+				clause = clause[:cut]
+			}
+			if strings.Contains(clause, "短剧") {
+				return true
+			}
+			offset = index + len(verb)
+		}
+	}
+	return false
 }
 
 func cloudAgentActionContractDirectEpisodeCreate(text string) bool {

@@ -30,6 +30,19 @@ func TestCloudAgentActionContractSeparatesQuestionsNegationsAndEpisodes(t *testi
 	if contract := cloudAgentActionContractFor("创建一个短剧项目", &CloudAgentPageContext{Kind: "workspace", PageID: "home"}); contract.RequiredTool != agenttool.DramaProjectCreate {
 		t.Fatalf("project creation contract = %+v", contract)
 	}
+	for _, prompt := range []string{
+		"请用人物角色创作技能生成并保存为人物角色资产，不要发送到画布或短剧",
+		"用人物角色创作技能做一套方案并生成 1 张，不要中途结束；不要发送短剧",
+	} {
+		if contract := cloudAgentActionContractFor(prompt, &CloudAgentPageContext{Kind: "workspace", PageID: "home"}); contract.RequiredTool != "" {
+			t.Fatalf("prompt %q incorrectly required %s", prompt, contract.RequiredTool)
+		}
+	}
+	for _, prompt := range []string{"新建短剧", "建立短剧作品", "帮我新建一个短剧项目"} {
+		if contract := cloudAgentActionContractFor(prompt, &CloudAgentPageContext{Kind: "workspace", PageID: "home"}); contract.RequiredTool != agenttool.DramaProjectCreate {
+			t.Fatalf("prompt %q should require drama project creation, got %+v", prompt, contract)
+		}
+	}
 	if contract := cloudAgentActionContractFor("添加第三章正文", &CloudAgentPageContext{Kind: "drama", ProjectID: "project"}); contract.RequiredTool != agenttool.DramaEpisodeCreate {
 		t.Fatalf("episode creation contract = %+v", contract)
 	}
