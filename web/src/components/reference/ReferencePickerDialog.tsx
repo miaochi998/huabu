@@ -122,9 +122,9 @@ export type ReferenceEmbedOptions = {
 /** 跨库快捷联动提示：由另一参考库的「去…」按钮触发，随 iframe URL 传给目标页做预筛。 */
 export type ReferenceLinkHint = { from?: "wardrobe" | "appearance"; scene?: string; gender?: string };
 
-export function referenceEmbedUrl(kind: ReferenceKind, { variant, mode = "image", withReference = false }: ReferenceEmbedOptions, hint?: ReferenceLinkHint) {
+export function referenceEmbedUrl(kind: ReferenceKind, { variant, mode = "image", withReference = false }: ReferenceEmbedOptions, hint?: ReferenceLinkHint, origin: string = typeof window !== "undefined" ? window.location.origin : "") {
     const base = baseFor(kind);
-    const url = new URL(base.endsWith("/") ? base : `${base}/`, window.location.origin);
+    const url = new URL(base.endsWith("/") ? base : `${base}/`, origin);
     url.searchParams.set("embed", "1");
     url.searchParams.set("target", variant);
     if (kind === "vfx") {
