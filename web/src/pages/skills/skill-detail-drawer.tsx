@@ -5,7 +5,7 @@ import { Tooltip } from "@/components/ui/base/tooltip";
 
 import { SegmentedControl } from "@/components/ui/base/segmented-control";
 import type { DataNode } from "antd/es/tree";
-import { Check, ChevronRight, Code2, ExternalLink, File, FileArchive, FileCode2, FileImage, FileText, Folder, FolderOpen, Heart, Info, Pencil, Plus, RefreshCw, Users } from "lucide-react";
+import { Check, ChevronRight, Code2, ExternalLink, File, FileArchive, FileCode2, FileImage, FileText, Folder, FolderOpen, Heart, Info, Pencil, Plus, RefreshCw, Sparkles, Users } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -152,6 +152,13 @@ export function SkillDetailModal({
                             </div>
                             <h1 className="mt-1 truncate text-[var(--fs-heading-lg)] font-semibold text-foreground">{skill.skillName}</h1>
                             <p className="mt-1 line-clamp-2 max-w-4xl text-sm leading-5 text-foreground/58">{skill.description}</p>
+                            {skill.autoAvailable === true ? (
+                                <div className="skill-package-auto" role="note" title="管理员公开启用，小影可直接自动使用，无需加入" aria-label="全员默认可用：管理员公开启用，小影可直接自动使用，无需加入">
+                                    <Sparkles aria-hidden="true" />
+                                    <span className="skill-package-auto-label">全员默认可用</span>
+                                    <span className="skill-package-auto-hint">管理员公开启用，小影可直接自动使用，无需加入</span>
+                                </div>
+                            ) : null}
                         </div>
                         <div className="skill-package-actions">
                             {canSync ? (
@@ -178,6 +185,7 @@ export function SkillDetailModal({
                             </Button>
                             <Button
                                 aria-label={addLabel}
+                                title={skill.autoAvailable ? (skill.isAdded ? "已加入我的技能；全员默认可用，小影会自动使用" : "全员默认可用；加入我的技能用于归类或固定") : undefined}
                                 aria-pressed={skill.isAdded}
                                 type={skill.isAdded ? "default" : "primary"}
                                 loading={mutating}

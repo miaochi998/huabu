@@ -76,6 +76,14 @@ func cloudAgentToolHandlers() map[string]cloudAgentToolHandler {
 		agenttool.CharacterStudioDraft:   {Read: cloudAgentHandleCharacterStudioDraft},
 		agenttool.CharacterStudioModels:  {Read: cloudAgentHandleCharacterStudioModels},
 		agenttool.CharacterStudioPrefill: {Write: applyCloudAgentCharacterStudioPrefill, Preview: cloudAgentPreviewCharacterStudioPrefill},
+		// generate 是 OutsideTransaction 写工具：Read 是事务外执行器（自行校验审批），
+		// PagePreview 用 Service 做目录/模型核对与真实报价；PageWrite/Write 适配器仅满足写入契约。
+		agenttool.CharacterStudioGenerate: {
+			Read: cloudAgentHandleCharacterStudioGenerate, Write: cloudAgentCharacterStudioGenerateWriteAdapter,
+			PageWrite: applyCloudAgentCharacterStudioGeneratePageWrite, PagePreview: cloudAgentPreviewCharacterStudioGenerate,
+		},
+		agenttool.CharacterStudioTaskGet: {Read: cloudAgentHandleCharacterStudioTaskGet},
+		agenttool.CharacterStudioSend:    {Write: applyCloudAgentCharacterStudioSend, Preview: cloudAgentPreviewCharacterStudioSend},
 	}
 }
 

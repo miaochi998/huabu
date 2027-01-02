@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { AGENT_TOOL_NAMES, agentToolCategory, agentToolCategoryLabel, agentToolErrorClassLabel, agentToolStatus, agentVisionFailureSummary, friendlyAgentToolSummary } from "@/lib/canvas/agent-tool-presentation";
+import { AGENT_TOOL_NAMES, agentPageReceiptTools, agentToolCategory, agentToolCategoryLabel, agentToolErrorClassLabel, agentToolStatus, agentVisionFailureSummary, friendlyAgentToolSummary } from "@/lib/canvas/agent-tool-presentation";
 
 describe("Agent tool presentation", () => {
     it("distinguishes reading a drama shot from saving its revision", () => {
@@ -151,6 +151,42 @@ describe("Agent tool presentation", () => {
         expect(friendlyAgentToolSummary("mcp_call_tool", "", { eventType: "tool_completed", result: { isError: true } })).toBe("外部 MCP 工具调用未完成");
         expect(friendlyAgentToolSummary("mcp_list_tools", "", { eventType: "tool_completed" })).toBe("已读取可用 MCP 连接与工具");
         expect(friendlyAgentToolSummary("memory_search", "", { eventType: "tool_completed" })).toBe("已检索个人记忆与历史会话");
+    });
+    it("presents character studio generation/send/task lookup without calling them canvas writes", () => {
+        const names = ["character_studio_draft", "character_studio_generate", "character_studio_models", "character_studio_prefill", "character_studio_search", "character_studio_send", "character_studio_task_get"];
+        const indexes = names.map((name) => (AGENT_TOOL_NAMES as readonly string[]).indexOf(name));
+        expect(indexes.every((index) => index >= 0)).toBe(true);
+        expect([...indexes].sort((left, right) => left - right)).toEqual(indexes);
+        expect(new Set(indexes).size).toBe(names.length);
+
+        // 查任务与检索/组装/查模型一样只读；生成与发送是写入但不改画布，不能落进「修改画布」。
+        expect(agentToolCategory("character_studio_task_get", { eventType: "tool_completed" })).toBe("read");
+        expect(agentToolCategoryLabel("character_studio_task_get", "read")).toBe("读取信息");
+        for (const name of ["character_studio_generate", "character_studio_send"]) {
+            expect(agentToolCategory(name, { eventType: "tool_completed" })).toBe("other");
+            expect(agentToolCategoryLabel(name, "other")).not.toContain("画布");
+            expect(agentPageReceiptTools.has(name)).toBe(false);
+        }
+        expect(agentToolCategoryLabel("character_studio_generate", "other")).toBe("生成图片");
+        expect(agentToolCategoryLabel("character_studio_send", "other")).toBe("发送人物角色图");
+
+        expect(friendlyAgentToolSummary("character_studio_generate", "", undefined, true)).toBe("准备生成人物角色图");
+        expect(friendlyAgentToolSummary("character_studio_generate", "", { eventType: "tool_completed" })).toBe("人物角色图片任务已处理");
+        expect(friendlyAgentToolSummary("character_studio_generate", "", { eventType: "tool_failed" })).toBe("生成人物角色图未完成");
+
+        expect(friendlyAgentToolSummary("character_studio_send", "", undefined, true)).toBe("准备发送人物角色图");
+        expect(friendlyAgentToolSummary("character_studio_send", "", { eventType: "tool_completed" })).toBe("人物角色图发送已处理");
+        expect(friendlyAgentToolSummary("character_studio_send", "", { eventType: "tool_failed" })).toBe("发送人物角色图未完成");
+
+        expect(friendlyAgentToolSummary("character_studio_task_get", "", undefined, true)).toBe("查询人物角色任务");
+        expect(friendlyAgentToolSummary("character_studio_task_get", "", { eventType: "tool_completed" })).toBe("已查询人物角色任务");
+        expect(friendlyAgentToolSummary("character_studio_task_get", "", { eventType: "tool_failed" })).toBe("查询人物角色任务失败");
+
+        for (const name of ["character_studio_generate", "character_studio_send", "character_studio_task_get"]) {
+            const summary = friendlyAgentToolSummary(name, "", { eventType: "tool_completed" });
+            expect(summary).not.toContain("画布");
+            expect(summary).not.toContain("已完成");
+        }
     });
 });
 

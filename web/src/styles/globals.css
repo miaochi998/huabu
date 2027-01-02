@@ -20518,6 +20518,38 @@ html:not(.dark) .creation-custom-value {
     justify-content: flex-end;
     gap: 8px;
 }
+/* 技能详情里的「全员默认可用」提示：放在标题/简介下方，不占用右侧操作区。 */
+.skill-package-auto {
+    display: inline-flex;
+    max-width: 100%;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    padding: 3px 10px;
+    border-radius: var(--r-full);
+    background: color-mix(in srgb, var(--status-success) 12%, transparent);
+    color: var(--status-success);
+    font-size: var(--fs-label);
+    line-height: 18px;
+}
+.skill-package-auto svg {
+    width: 13px;
+    height: 13px;
+    flex: 0 0 auto;
+    stroke-width: 1.8;
+}
+.skill-package-auto-label {
+    flex: 0 0 auto;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.skill-package-auto-hint {
+    min-width: 0;
+    overflow: hidden;
+    color: color-mix(in srgb, var(--foreground) 58%, transparent);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 .skill-package-workspace {
     display: grid;
     min-height: 0;

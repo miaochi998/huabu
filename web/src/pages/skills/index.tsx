@@ -873,7 +873,7 @@ function SkillCard({
                             我的
                         </span>
                     ) : (
-                        <Tooltip title={skill.isAdded ? "已加入我的技能，点击移除" : "加入我的技能"}>
+                        <Tooltip title={skill.isAdded ? "已加入我的技能，点击移除" : skill.autoAvailable ? "全员默认可用，无需加入；加入我的技能可用于归类或固定" : "加入我的技能"}>
                             <button type="button" className="skill-tile-add" aria-pressed={skill.isAdded} aria-label={skill.isAdded ? `从我的技能移除 ${skill.skillName}` : `加入我的技能 ${skill.skillName}`} disabled={loading} onClick={onAdd}>
                                 {loading ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : skill.isAdded ? <Check aria-hidden="true" /> : <Plus aria-hidden="true" />}
                                 <span>{skill.isAdded ? "已加入" : "加入"}</span>
@@ -915,6 +915,14 @@ function SkillCard({
                     ) : null}
                 </div>
             </div>
+
+            {skill.autoAvailable === true ? (
+                <div className="skill-tile-auto" role="note" title="管理员公开启用，小影可直接自动使用，无需加入" aria-label="全员默认可用：管理员公开启用，小影可直接自动使用，无需加入">
+                    <Sparkles aria-hidden="true" />
+                    <span className="skill-tile-auto-label">全员默认可用</span>
+                    <span className="skill-tile-auto-hint">无需加入，小影自动使用</span>
+                </div>
+            ) : null}
 
             <p className="skill-tile-description">{skill.description || "暂无技能简介"}</p>
 

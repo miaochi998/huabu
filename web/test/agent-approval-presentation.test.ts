@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import { agentApprovalPresentation } from "@/lib/canvas/agent-approval-presentation";
+import { agentImageApproval, agentVideoApproval } from "@/lib/canvas/agent-media-approval";
 
 describe("Agent approval presentation", () => {
     const args = JSON.stringify({
@@ -173,5 +174,44 @@ describe("Agent approval presentation", () => {
         // 即使服务端误传了 nodeId，也不能变成「定位到画布节点」的按钮目标。
         expect(view.items[0].nodeId).toBeUndefined();
         expect(view.items[1].nodeId).toBeUndefined();
+    });
+
+    it("keeps character studio generation/send preview items intact, strips nodeIds and never treats them as editable media settings", () => {
+        const detail = {
+            call: { function: { name: "character_studio_generate", arguments: JSON.stringify({ mode: "image", size: "1024x1536", prompt: "private character prompt", characterName: "歌姬" }) } },
+            preview: {
+                kind: "character_studio_generation",
+                title: "确认生成人物角色图",
+                description: "小影准备按当前方案生成人物角色图，批准后扣积分并可在任务里查看。",
+                items: [
+                    { operation: "character_studio_generation", nodeId: "generation-1", nodeTitle: "图1 人物：黑金晚宴", fields: ["人物"], details: ["短发 · 正脸", `最终提示词：${"长".repeat(200)}`], summary: "生成图1人物角色图" },
+                    { operation: "character_studio_generation", nodeId: "generation-2", nodeTitle: "图2 人物：歌姬", details: ["长卷发", "角度：侧脸"], summary: "生成图2人物角色图" },
+                    { operation: "character_studio_send", nodeId: "send-1", nodeTitle: "发送到对话", details: ["附带到当前会话"], summary: "发送人物角色图到当前会话" },
+                ],
+            },
+        };
+        const view = agentApprovalPresentation(detail);
+        expect(view.source).toBe("server");
+        expect(view.kind).toBe("character_studio_generation");
+        expect(view.title).toBe("确认生成人物角色图");
+        expect(view.description).toBe("小影准备按当前方案生成人物角色图，批准后扣积分并可在任务里查看。");
+        expect(view.items).toHaveLength(3);
+        expect(view.items.map((item) => item.operation)).toEqual(["character_studio_generation", "character_studio_generation", "character_studio_send"]);
+        expect(view.items[0]).toMatchObject({ nodeTitle: "图1 人物：黑金晚宴", fields: ["人物"], summary: "生成图1人物角色图" });
+        expect(view.items[0].details?.[0]).toBe("短发 · 正脸");
+        // details 仍按 180 字符截断。
+        expect(view.items[0].details?.[1]).toBe(`最终提示词：${"长".repeat(200)}`.slice(0, 180) + "…");
+        expect(view.items[2]).toMatchObject({ operation: "character_studio_send", nodeTitle: "发送到对话", details: ["附带到当前会话"], summary: "发送人物角色图到当前会话" });
+        // 即使服务端误传 nodeId，也不能变成「定位到画布节点」的按钮目标。
+        for (const item of view.items) expect(item.nodeId).toBeUndefined();
+
+        // 人物角色图生成/发送不是可编辑的图片/视频生成设置：即使参数长得像生图也不能命中。
+        expect(agentImageApproval(detail)).toBeNull();
+        expect(agentVideoApproval(detail)).toBeNull();
+        const sendDetail = { toolName: "character_studio_send", arguments: { mode: "image", size: "1024x1024", prompt: "人物角色图" } };
+        expect(agentImageApproval(sendDetail)).toBeNull();
+        expect(agentVideoApproval(sendDetail)).toBeNull();
+        expect(agentImageApproval({ preview: detail.preview })).toBeNull();
+        expect(agentVideoApproval({ preview: detail.preview })).toBeNull();
     });
 });

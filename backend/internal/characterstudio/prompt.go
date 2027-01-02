@@ -12,6 +12,10 @@ import (
 const (
 	RecipeSchema = "huabu.character-studio-recipe/1"
 
+	// ExternalLibrary 是画布等外部带入参考的伪库：assetId 是当前用户已就绪的资源 ID。
+	ExternalLibrary       = "external"
+	ExternalReferenceName = "画布图片"
+
 	DraftMaxCustomPromptRunes    = 4000
 	DraftMaxNegativeRunes        = 500
 	DraftMaxRatioRunes           = 16
@@ -532,6 +536,10 @@ type SlotSelection struct {
 	AssetID string
 	Angle   *int
 	Variant string
+	// Slot / Name 仅用于从已保存 recipe 重建参考时保留外部参考的槽位与展示名；
+	// 普通目录条目的槽位始终由 lib 推导，这里忽略。
+	Slot string
+	Name string
 }
 
 // DraftRequest 是 character_studio_draft / prefill 共用的领域入参。
@@ -677,11 +685,14 @@ func Draft(snapshot *Snapshot, req DraftRequest) (*DraftResult, error) {
 		return nil, err
 	}
 	type resolved struct {
-		asset      *Asset
-		angleIndex int
-		angle      *Angle
-		slot       string
-		variant    string
+		asset           *Asset
+		angleIndex      int
+		angle           *Angle
+		slot            string
+		variant         string
+		external        bool
+		externalAssetID string
+		externalName    string
 	}
 	items := make([]resolved, len(req.Slots))
 	counts := DraftCounts{}
@@ -690,6 +701,36 @@ func Draft(snapshot *Snapshot, req DraftRequest) (*DraftResult, error) {
 	adultCount := 0
 	for index, selection := range req.Slots {
 		lib := strings.TrimSpace(selection.Lib)
+		if lib == ExternalLibrary {
+			assetID := strings.TrimSpace(selection.AssetID)
+			if !isValidExternalResourceID(assetID) {
+				return nil, fmt.Errorf("slots[%d].assetId 不是有效的画布资源 ID", index)
+			}
+			if variant := strings.TrimSpace(selection.Variant); variant != "" && variant != "single" {
+				return nil, fmt.Errorf("variant 与库不符：%s 需为 single（实际 %s）", ExternalLibrary, variant)
+			}
+			if selection.Angle != nil && *selection.Angle != 0 {
+				return nil, fmt.Errorf("角度越界：external/%s 只有 1 个角度（下标 0）", assetID)
+			}
+			slot := strings.TrimSpace(selection.Slot)
+			if slot == "" {
+				slot = SlotPerson
+			}
+			if !IsValidSlot(slot) {
+				return nil, fmt.Errorf("slots[%d].slot 无效：%s", index, slot)
+			}
+			if countsForSlot(&counts, slot) >= SlotLimits[slot] {
+				return nil, fmt.Errorf("%s槽位最多 %d 张参考", SlotLabels[slot].Zh, SlotLimits[slot])
+			}
+			duplicateKey := slot + "\x00" + lib + "\x00" + assetID
+			if seen[duplicateKey] {
+				return nil, fmt.Errorf("重复参考：%s/%s 已选过（同一槽位同一资源只能选一次，可调整角度时请删除重复项）", lib, assetID)
+			}
+			seen[duplicateKey] = true
+			addCountForSlot(&counts, slot)
+			items[index] = resolved{external: true, externalAssetID: assetID, externalName: strings.TrimSpace(selection.Name), slot: slot, variant: "single"}
+			continue
+		}
 		if !IsValidLibrary(lib) {
 			return nil, fmt.Errorf("slots[%d].lib 无效：%s；请使用 character_studio_search 返回的 lib", index, lib)
 		}
@@ -770,6 +811,25 @@ func Draft(snapshot *Snapshot, req DraftRequest) (*DraftResult, error) {
 	draftSlots := make([]DraftSlot, 0, len(ordered))
 	for order, entry := range ordered {
 		item := entry.item
+		if item.external {
+			detailURL := "/api/resources/" + item.externalAssetID + "/file"
+			name := item.externalName
+			if name == "" {
+				name = ExternalReferenceName
+			}
+			reference := SelectedReference{
+				UID: "external:" + item.externalAssetID, Slot: item.slot, Lib: ExternalLibrary, AssetID: item.externalAssetID,
+				Variant: "single", Angle: 0, Name: name,
+				ThumbURL: detailURL + "?variant=thumbnail", DetailURL: detailURL, ImageURL: detailURL, Adult: false,
+			}
+			references = append(references, reference)
+			promptRefs = append(promptRefs, PromptReference{Slot: reference.Slot, Variant: reference.Variant, Lib: reference.Lib, Name: reference.Name, Angle: 0})
+			draftSlots = append(draftSlots, DraftSlot{
+				Order: order + 1, Slot: reference.Slot, SlotLabel: SlotLabels[reference.Slot].Zh,
+				Lib: reference.Lib, AssetID: reference.AssetID, Variant: reference.Variant, Angle: 0, Name: reference.Name, Adult: false,
+			})
+			continue
+		}
 		var counterpart *Asset
 		if item.slot == SlotPose {
 			otherLib := "depths"
@@ -901,4 +961,60 @@ func (r Recipe) JSON() (string, error) {
 		return "", err
 	}
 	return string(data), nil
+}
+
+// isValidExternalResourceID 与前端 external-reference.ts 的字符集一致。
+func isValidExternalResourceID(value string) bool {
+	if len(value) == 0 || len(value) > 80 {
+		return false
+	}
+	for _, r := range value {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+// ParseRecipe 解析已保存方案的 recipeJson（容忍前端附加字段），并校验基本结构。
+// 槽位/资源是否存在、18+ 门控与最终提示词由 Draft 在读取时重新校验与重算。
+func ParseRecipe(raw string) (Recipe, error) {
+	var recipe Recipe
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return Recipe{}, errors.New("方案内容为空")
+	}
+	if err := json.Unmarshal([]byte(trimmed), &recipe); err != nil {
+		return Recipe{}, errors.New("方案格式不正确")
+	}
+	if recipe.Schema != "" && recipe.Schema != RecipeSchema {
+		return Recipe{}, errors.New("方案格式版本不支持")
+	}
+	if len(recipe.Slots) < 1 || len(recipe.Slots) > DraftMaxSlots {
+		return Recipe{}, fmt.Errorf("方案需要 1 到 %d 个参考", DraftMaxSlots)
+	}
+	for index, ref := range recipe.Slots {
+		slot := strings.TrimSpace(ref.Slot)
+		if !IsValidSlot(slot) {
+			return Recipe{}, fmt.Errorf("方案第 %d 个参考的槽位无效", index+1)
+		}
+		lib := strings.TrimSpace(ref.Lib)
+		assetID := strings.TrimSpace(ref.AssetID)
+		if lib == "" || assetID == "" {
+			return Recipe{}, fmt.Errorf("方案第 %d 个参考缺少库或资源 ID", index+1)
+		}
+		if lib == ExternalLibrary {
+			if !isValidExternalResourceID(assetID) {
+				return Recipe{}, fmt.Errorf("方案第 %d 个外部参考的资源 ID 无效", index+1)
+			}
+			continue
+		}
+		if !IsValidLibrary(lib) {
+			return Recipe{}, fmt.Errorf("方案第 %d 个参考的库无效：%s", index+1, lib)
+		}
+		if utf8.RuneCountInString(assetID) > DraftMaxAssetIDRunes {
+			return Recipe{}, fmt.Errorf("方案第 %d 个参考的资源 ID 过长", index+1)
+		}
+	}
+	return recipe, nil
 }

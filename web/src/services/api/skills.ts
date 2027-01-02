@@ -78,6 +78,8 @@ export type Skill = {
     extraInfo: string;
     isAdded: boolean;
     isOwner: boolean;
+    /** 管理员公开启用的技能：全员默认可用，小影可直接自动使用，无需加入。旧后端未返回时按 false 处理。 */
+    autoAvailable?: boolean;
     libraryCategoryId?: string;
     /** 已安装或自建技能的 Agent 使用方式：auto 可被 Agent 自动发现，manual 只在点名或固定时使用。 */
     agentMode?: SkillAgentMode;

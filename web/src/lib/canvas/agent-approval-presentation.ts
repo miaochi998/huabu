@@ -56,14 +56,16 @@ function operation(value: unknown): AgentApprovalPreviewOperation | null {
         value === "adopt_drama_media" ||
         value === "previs_scene_create" ||
         value === "previs_apply_patch" ||
-        value === "character_studio_slot"
+        value === "character_studio_slot" ||
+        value === "character_studio_generation" ||
+        value === "character_studio_send"
         ? value
         : null;
 }
 
-/** 世界引擎的 nodeId 是场景 ID，人物角色方案的审批项是参考/提示词而不是画布节点：都不能当成「定位到画布节点」的目标。 */
+/** 世界引擎的 nodeId 是场景 ID；人物角色方案/生成/发送的审批项是参考、提示词或任务，不是画布节点：都不能当成「定位到画布节点」的目标。 */
 function isNonCanvasTargetOperation(value: AgentApprovalPreviewOperation) {
-    return value === "previs_scene_create" || value === "previs_apply_patch" || value === "character_studio_slot";
+    return value === "previs_scene_create" || value === "previs_apply_patch" || value === "character_studio_slot" || value === "character_studio_generation" || value === "character_studio_send";
 }
 
 function normalizeServerPreview(value: unknown): AgentApprovalPresentation | null {

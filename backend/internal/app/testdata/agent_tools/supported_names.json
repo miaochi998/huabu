@@ -63,5 +63,8 @@
   "character_studio_search",
   "character_studio_draft",
   "character_studio_prefill",
-  "character_studio_models"
+  "character_studio_models",
+  "character_studio_generate",
+  "character_studio_task_get",
+  "character_studio_send"
 ]

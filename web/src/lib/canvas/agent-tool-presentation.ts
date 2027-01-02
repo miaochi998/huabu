@@ -25,9 +25,12 @@ export const AGENT_TOOL_NAMES = [
     "canvas_read_batch_table",
     "canvas_read_storyboard",
     "character_studio_draft",
+    "character_studio_generate",
     "character_studio_models",
     "character_studio_prefill",
     "character_studio_search",
+    "character_studio_send",
+    "character_studio_task_get",
     "drama_adopt_canvas_media",
     "drama_get_context",
     "drama_shot_read",
@@ -85,6 +88,10 @@ export const AGENT_TOOL_METADATA: Record<string, AgentToolMetadataEntry> = {
     character_studio_models: { summary: ({ pending }) => (pending ? "查询可用图片模型" : "已读取可用图片模型"), failureMessage: "读取可用图片模型失败" },
     // prefill 非 pending 时可能是已批准，也可能是拒绝或未完成，文案保持中性，不宣称必然已保存。
     character_studio_prefill: { summary: ({ pending }) => (pending ? "准备预填人物角色方案" : "人物角色方案已处理"), failureMessage: "预填人物角色方案未完成" },
+    // 生成/发送会改变后端人物角色图或会话状态，但不是画布写入；非 pending 只说明已处理，不宣称必然成功。
+    character_studio_generate: { summary: ({ pending }) => (pending ? "准备生成人物角色图" : "人物角色图片任务已处理"), failureMessage: "生成人物角色图未完成" },
+    character_studio_send: { summary: ({ pending }) => (pending ? "准备发送人物角色图" : "人物角色图发送已处理"), failureMessage: "发送人物角色图未完成" },
+    character_studio_task_get: { summary: ({ pending }) => (pending ? "查询人物角色任务" : "已查询人物角色任务"), failureMessage: "查询人物角色任务失败" },
     workspace_read: { summary: ({ pending }) => (pending ? "查询工作区" : "已查询工作区"), failureMessage: "查询工作区失败" },
     workspace_open: { summary: ({ pending }) => (pending ? "定位目标页面" : "已请求打开页面"), failureMessage: "打开页面失败" },
     workspace_canvas_create: { summary: ({ pending }) => (pending ? "准备新建个人画布" : "个人画布已创建"), failureMessage: "创建个人画布失败" },
@@ -207,6 +214,7 @@ const AGENT_INFO_READ_TOOLS = new Set([
     "character_studio_search",
     "character_studio_draft",
     "character_studio_models",
+    "character_studio_task_get",
 ]);
 const AGENT_VISION_TOOLS = new Set(["canvas_inspect_image"]);
 const AGENT_CREATE_TOOLS = new Set(["generate_media", "generate_media_batch", "canvas_build_board", "canvas_create_storyboard", "canvas_create_character", "image_annotation_render"]);
@@ -272,6 +280,8 @@ export function agentToolCategoryLabel(toolName: string, category: AgentToolCate
     if (toolName === "drama_settings_update") return "修改制作参数";
     if (toolName === "drama_open_view") return "打开制作页面";
     if (toolName === "character_studio_prefill") return "保存人物角色方案";
+    if (toolName === "character_studio_generate") return "生成图片";
+    if (toolName === "character_studio_send") return "发送人物角色图";
     if (category === "vision") return "查看画面";
     if (category === "read") return AGENT_CANVAS_READ_TOOLS.has(toolName) ? "读取清单" : "读取信息";
     if (category === "create") return "创建节点";

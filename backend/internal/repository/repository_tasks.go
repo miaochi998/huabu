@@ -39,6 +39,15 @@ func (r *Repository) TaskForUser(userID string, id string) (*model.Task, error) 
 	return &task, nil
 }
 
+// TaskForUserByRequestID 按当前用户与幂等 RequestID 查已有任务；不存在返回 gorm.ErrRecordNotFound。
+func (r *Repository) TaskForUserByRequestID(userID, requestID string) (*model.Task, error) {
+	var task model.Task
+	if err := r.db.Where("user_id = ? AND request_id = ?", userID, requestID).Order("created_at asc, id asc").First(&task).Error; err != nil {
+		return nil, err
+	}
+	return &task, nil
+}
+
 // 详情也供生成轮询使用。只关联任务当前绑定的订单，避免每次轮询多查一次或读到重试前的订单。
 func (r *Repository) TaskWithBillingForUser(userID, id string) (*model.Task, *model.BillingOrder, error) {
 	var row struct {

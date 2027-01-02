@@ -86,6 +86,8 @@ type SkillItem struct {
 	LibraryCategoryID string               `json:"libraryCategoryId,omitempty"`
 	// AgentMode 只对已安装或自建的技能有意义：auto 允许 Agent 自动发现，manual 只在点名或固定时使用。
 	AgentMode string `json:"agentMode,omitempty"`
+	// AutoAvailable 表示该技能由管理员拥有、公开且启用，对所有人默认自动可用（无需手动加入）。
+	AutoAvailable bool `json:"autoAvailable"`
 }
 
 // AddedSkillReference is the small contract used by the runtime catalog.
@@ -441,6 +443,7 @@ func (s *Service) skillItems(userID string, skills []model.Skill, includeInstruc
 			EffectiveUser: SkillEffectiveUser{Name: ownerName, AvatarURL: ownerAvatarURL, UID: skill.OwnerID}, ShowcaseMedia: showcaseMedia,
 			AddedCount: metric.AddedCount, ExtraInfo: skill.ExtraInfo, IsAdded: state.Added || skill.OwnerID == userID, IsOwner: skill.OwnerID == userID,
 			LibraryCategoryID: state.LibraryCategoryID, AgentMode: agentMode,
+			AutoAvailable: owner.Role == model.UserRoleAdmin && !skill.IsPrivate && skill.Status == model.SkillStatusEnabled,
 		})
 	}
 	return items, nil

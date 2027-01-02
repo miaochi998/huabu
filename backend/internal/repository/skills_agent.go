@@ -107,6 +107,7 @@ func (r *Repository) AgentSkillCatalogRowsByIDs(userID string, ids []string) ([]
 }
 
 // MarketSkillCatalogRows 返回该用户尚未安装的公开启用技能，用于在对话里推荐安装。
+// 管理员拥有的公开启用技能已自动全员可用，不再出现在市场推荐里（避免推荐用户重复“加入”）。
 func (r *Repository) MarketSkillCatalogRows(userID string, limit int) ([]AgentSkillCatalogRow, error) {
 	userID = strings.TrimSpace(userID)
 	if userID == "" {
@@ -121,6 +122,7 @@ func (r *Repository) MarketSkillCatalogRows(userID string, limit int) ([]AgentSk
 		Joins("LEFT JOIN user_skill_states ON user_skill_states.skill_id = skills.id AND user_skill_states.user_id = ?", userID).
 		Joins("LEFT JOIN users ON users.id = skills.owner_id").
 		Where("skills.status = ? AND skills.is_private = ? AND skills.owner_id <> ?", 1, false, userID).
+		Where("COALESCE(users.role, '') <> ?", model.UserRoleAdmin).
 		Where("COALESCE(user_skill_states.added, ?) = ?", false, false).
 		Order("skills.sort_weight DESC").Order("skills.id ASC").
 		Limit(limit).

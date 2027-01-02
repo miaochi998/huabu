@@ -31,7 +31,7 @@ func cloudAgentCanonicalFor(system string, history []providerTextMessage, prompt
 
 const (
 	cloudAgentPromptCacheSchemaVersion = "cloud-agent-prompt-cache/v2"
-	cloudAgentToolSchemaVersion        = "cloud-agent-tools/v14"
+	cloudAgentToolSchemaVersion        = "cloud-agent-tools/v15"
 	cloudAgentMediaSizeDescription     = "默认省略；用户指定时填目录值；imageSize/image.size.parameter 是上游映射；仅 allowCustom=true 可自定"
 )
 
@@ -472,6 +472,32 @@ func cloudAgentAllToolSchemas() []map[string]any {
 	add(agenttool.CharacterStudioDraft, "只校验并组装人物角色方案，不生成、不保存、不扣积分。slots 用 search 返回的 lib+assetId（可带 angle/variant）；校验槽位上限、重复、角度与18+（adultConfirmed）。返回排序参考、parts、finalPrompt 与 recipe 预览；交付和预填必须逐字使用返回的 finalPrompt，不指定模型名。", characterStudioDraftSchemaProperties(false), "slots")
 	add(agenttool.CharacterStudioPrefill, "把方案只保存到当前用户「我的方案」，所有权限模式都先经用户审批；不生成图片、不扣积分、不写角色库/任务。参数同 draft，可加 name（≤120，默认小影方案·人物角色·时间）。批准后返回 recipeId 与 url /character-studio?recipeId=…，由用户打开载入、确认模型并点击生成。", characterStudioDraftSchemaProperties(true), "slots")
 	add(agenttool.CharacterStudioModels, "列出当前账号已启用且可用的图片模型、公开价格档与能力/参考上限（动态读取，不写死模型名）。仅用于回答模型/价格/能力；不要在 draft/prefill 写 model 字段，方案模型由用户在 /character-studio 页面确认。", map[string]any{})
+	generateProperties := characterStudioDraftSchemaProperties(false)
+	generateProperties["modelSelection"] = map[string]any{
+		"type": "object", "description": "必填；必须且只能给一种：logicalModelId，或 channelId+channelModelKey（取自 character_studio_models 的 selection，不接受显示名）",
+		"properties": map[string]any{
+			"logicalModelId":  str("selection.logicalModelId"),
+			"channelId":       str("selection.channelId（与 channelModelKey 同时给）"),
+			"channelModelKey": str("selection.channelModelKey（与 channelId 同时给）"),
+		},
+		"additionalProperties": false,
+	}
+	generateProperties["recipeId"] = str("与 slots 二选一：本人已保存方案 ID；提示词/风格/镜头/规格/张数取自方案")
+	generateProperties["slots"].(map[string]any)["description"] = "与 recipeId 二选一；参考槽位同 draft；可用 lib=external + 本人已就绪图片 resourceId 复用已有资源"
+	generateProperties["adultConfirmed"].(map[string]any)["description"] = "默认 false；所选参考含 18+ 时必须用户本轮明确确认后传 true"
+	add(agenttool.CharacterStudioGenerate, "用人物角色方案生成图片。必须显式传 modelSelection（取自 character_studio_models 的 selection：logicalModelId，或 channelId+channelModelKey）；recipeId 与 slots 二选一。服务端重算提示词并校验目录/18+/模型/报价；总是先审批，批准后上传参考图并提交真实生成任务、产生实际扣费；一次只生成一次，失败不自动重试不换模型。不自动发送或保存。", generateProperties, "modelSelection")
+	add(agenttool.CharacterStudioTaskGet, "查询本人由 character_studio_generate 创建的人物角色生成任务（只读，不能读任意其他任务）。返回状态/阶段/进度/失败原因、outputs 图片资源、计费与下一步指引；状态会变化，不要因此重复提交生成。", map[string]any{"taskId": str("character_studio_generate 返回的 taskId")}, "taskId")
+	add(agenttool.CharacterStudioSend, "把已有图片发送到画布图片节点、短剧角色参考图或人物角色资产；不生成、不扣费，总是先审批。resourceId 与 roleId 二选一。canvas 需要当前对话画布或本人 canvasId（有当前画布时须一致）；drama 需要 projectId+castId 且仅 character 角色；assets 可用 name（≤120，默认人物角色-MM-DD HH:mm）与 recipeId（附本人方案），已存在的 roleId 幂等返回。", map[string]any{
+		"resourceId":      str("本人已就绪图片资源 ID；与 roleId 二选一"),
+		"roleId":          str("本人人物角色资产 ID；与 resourceId 二选一"),
+		"target":          map[string]any{"type": "string", "enum": []string{"canvas", "drama", "assets"}},
+		"canvasId":        str("canvas：当前对话无画布时必填本人画布 ID；有当前画布时须一致"),
+		"projectId":       str("drama：短剧作品 ID"),
+		"castId":          str("drama：角色设定 ID"),
+		"name":            str("assets：新资产名称≤120；canvas：可选节点标题"),
+		"recipeId":        str("assets：可选附带的本人方案 ID"),
+		"restyleSegments": map[string]any{"type": "boolean", "description": "drama：让引用该角色、已生成的剧情段视频过期待重做，默认 false"},
+	}, "target")
 	return tools
 }
 

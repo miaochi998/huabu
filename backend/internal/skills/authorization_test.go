@@ -281,8 +281,23 @@ func TestActiveMemberCanUseSkillsWithoutManagingThem(t *testing.T) {
 	if _, err := svc.SetSkillAdded(member.ID, created.SkillID, false); err != nil {
 		t.Fatal(err)
 	}
-	if catalog, err := svc.MarketSkillCatalog(member.ID); err != nil || len(catalog) != 1 || catalog[0].SkillID != created.SkillID {
+	// 管理员公开启用技能已全员自动可用，退出市场推荐；市场只推荐普通用户拥有的公开技能。
+	if catalog, err := svc.MarketSkillCatalog(member.ID); err != nil || len(catalog) != 0 {
+		t.Fatalf("auto-available admin skill must not appear in member market=%#v, err=%v", catalog, err)
+	}
+	author := createSkillTestUser(t, db, "market-author", model.UserRoleUser, model.UserStatusActive)
+	authorPublic := &model.Skill{
+		ID: "market-author-public", OwnerID: author.ID, Name: "普通用户公开市场技能", Description: "市场候选",
+		Instruction: "# market", Tag: "creative", Status: model.SkillStatusEnabled, IsPrivate: false, CurrentVersionID: "v-market-author-public",
+	}
+	if err := db.Create(authorPublic).Error; err != nil {
+		t.Fatal(err)
+	}
+	if catalog, err := svc.MarketSkillCatalog(member.ID); err != nil || len(catalog) != 1 || catalog[0].SkillID != authorPublic.ID {
 		t.Fatalf("member market catalog=%#v, err=%v", catalog, err)
+	}
+	if err := db.Delete(authorPublic).Error; err != nil {
+		t.Fatal(err)
 	}
 
 	private := createEditableSkill(t, svc, admin.ID, true)

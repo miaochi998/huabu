@@ -1570,6 +1570,38 @@
     width: 12px;
     height: 12px;
 }
+/* 管理员公开启用的技能全员默认可用：独立提示行，不改变加入开关的含义与位置。 */
+.skill-tile-auto {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 4px;
+    margin: 0 var(--space-2);
+    padding: 3px 8px;
+    border-radius: var(--user-radius-button-sm);
+    background: color-mix(in srgb, var(--status-success) 12%, var(--user-surface));
+    color: var(--status-success);
+    font-size: var(--fs-label);
+    line-height: 16px;
+}
+.skill-tile-auto svg {
+    width: 12px;
+    height: 12px;
+    flex: 0 0 auto;
+    stroke-width: 1.8;
+}
+.skill-tile-auto-label {
+    flex: 0 0 auto;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.skill-tile-auto-hint {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--user-ink-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 .skill-tile-description {
     display: -webkit-box;
     min-height: 36px;

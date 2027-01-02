@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"yingce/backend/internal/model"
 	"yingce/backend/internal/skills"
 )
 
@@ -77,6 +78,13 @@ func TestSkillMarketSearchFeedsOneRecommendationCard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 管理员公开启用的技能已全员自动可用，不再进入市场推荐；改为普通用户拥有的公开技能验证市场检索。
+	if err := db.Create(&model.User{ID: "market-author", Username: "market-author", Role: model.UserRoleUser, Status: model.UserStatusActive}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Model(&model.Skill{}).Where("id = ?", public.SkillID).Update("owner_id", "market-author").Error; err != nil {
+		t.Fatal(err)
+	}
 	state := &cloudAgentRuntime{Request: agentTestRequest()}
 	search := cloudAgentCall{ID: "market-1"}
 	search.Function.Name, search.Function.Arguments = "skill_market_search", `{"keyword":"珠宝详情页"}`
@@ -88,7 +96,7 @@ func TestSkillMarketSearchFeedsOneRecommendationCard(t *testing.T) {
 	if len(matches) != 1 || matches[0]["skillId"] != public.SkillID {
 		t.Fatalf("market search should find the uninstalled public skill: %+v", matches)
 	}
-	if mine, err := cloudAgentHandleSkillMarketSearch(s.repo, "author", &cloudAgentRuntime{}, search, s); err != nil || len(mine.(map[string]any)["matches"].([]map[string]any)) != 0 {
+	if mine, err := cloudAgentHandleSkillMarketSearch(s.repo, "market-author", &cloudAgentRuntime{}, search, s); err != nil || len(mine.(map[string]any)["matches"].([]map[string]any)) != 0 {
 		t.Fatalf("an author's own skill is not a market candidate: %+v err=%v", mine, err)
 	}
 	recommend := cloudAgentCall{ID: "recommend-1"}

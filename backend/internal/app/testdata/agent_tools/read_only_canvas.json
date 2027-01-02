@@ -910,5 +910,25 @@
       }
     },
     "type": "function"
+  },
+  {
+    "function": {
+      "description": "查询本人由 character_studio_generate 创建的人物角色生成任务（只读，不能读任意其他任务）。返回状态/阶段/进度/失败原因、outputs 图片资源、计费与下一步指引；状态会变化，不要因此重复提交生成。",
+      "name": "character_studio_task_get",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "taskId": {
+            "description": "character_studio_generate 返回的 taskId",
+            "type": "string"
+          }
+        },
+        "required": [
+          "taskId"
+        ],
+        "type": "object"
+      }
+    },
+    "type": "function"
   }
 ]

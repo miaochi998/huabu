@@ -79,10 +79,12 @@ func TestCloudAgentToolSchemaStaysCompact(t *testing.T) {
 	// 再加字段前请先压缩描述，或显式上调这个数字。
 	// 人物角色创作新增 4 个工具（character_studio_search/draft/prefill/models，始终可用且不要求
 	// 画布/技能）并为 17 个库枚举、槽位上限、18+ 门控与提示词逐字复用写了必要描述，schema 变为
-	// 45 个工具、56,356 字节（+7,439）；预算显式上调到 57,500，保留约 2% 余量。新增字段前
-	// 请先压缩描述，或再次有意识地调整这个数字。
-	if len(raw) > 57500 {
-		t.Fatalf("平台工具 schema 体积 %d 字节超出预算 57500：请压缩描述或显式调整预算", len(raw))
+	// 45 个工具、56,356 字节（+7,439）；预算显式上调到 57,500，保留约 2% 余量。Phase B 新增
+	// character_studio_generate/task_get/send 三个工具（generate 复用 draft 的槽位/参数 schema 并带
+	// modelSelection；send 覆盖三目标参数）后为 48 个工具、61,920 字节（+4,420），预算显式上调到
+	// 63,000，保留约 1.7% 余量。新增字段前请先压缩描述，或再次有意识地调整这个数字。
+	if len(raw) > 63000 {
+		t.Fatalf("平台工具 schema 体积 %d 字节超出预算 63000：请压缩描述或显式调整预算", len(raw))
 	}
 }
 

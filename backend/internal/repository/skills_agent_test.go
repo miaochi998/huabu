@@ -141,18 +141,22 @@ func TestAgentSkillCatalogRowsAutoAvailableFlagAndInstalledScope(t *testing.T) {
 	if selectedByID["author-public"].AutoAvailable || selectedByID["admin-public-retired"].AutoAvailable {
 		t.Fatalf("non-admin-owned or retired skill marked auto_available: %+v", selectedByID)
 	}
-	// Market 查询仍可用同一列集合（JOIN users 后不报错），管理员公开启用技能仍在未安装列表但带 auto_available。
+	// Market 推荐排除管理员公开启用的自动可用技能（避免推荐全员已可用的技能“加入”），
+	// 普通用户拥有的公开启用技能仍是市场候选。
 	market, err := repo.MarketSkillCatalogRows("member", 100)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var marketAdminPublic *AgentSkillCatalogRow
+	marketByID := map[string]AgentSkillCatalogRow{}
 	for index := range market {
-		if market[index].ID == "admin-public" {
-			marketAdminPublic = &market[index]
+		marketByID[market[index].ID] = market[index]
+	}
+	for _, id := range []string{"admin-public", "admin-manual"} {
+		if _, ok := marketByID[id]; ok {
+			t.Fatalf("auto-available admin skill %s must not appear in market rows: %+v", id, market)
 		}
 	}
-	if marketAdminPublic == nil || !marketAdminPublic.AutoAvailable {
-		t.Fatalf("market rows = %+v", market)
+	if author, ok := marketByID["author-public"]; !ok || author.AutoAvailable {
+		t.Fatalf("ordinary author's public skill should remain a market candidate: %+v", market)
 	}
 }
