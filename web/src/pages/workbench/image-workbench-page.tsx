@@ -65,6 +65,28 @@ const DETAIL_CONCURRENCY = 3;
 
 type MediaKind = WorkbenchReference["kind"];
 
+/**
+ * 特效图鉴的示意图是同源 WebP（约 376×250）。参考图槽位/模型对格式与文件名更保守，
+ * 这里统一转成 JPEG 后再走工作台原有上传链路（uploadResourceFile），失败由调用方提示。
+ */
+async function vfxPosterToReferenceFile(blob: Blob, baseName: string): Promise<File> {
+    const bitmap = await createImageBitmap(blob);
+    try {
+        const canvas = document.createElement("canvas");
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("canvas unavailable");
+        context.drawImage(bitmap, 0, 0);
+        const jpeg = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+        if (!jpeg) throw new Error("jpeg encode failed");
+        const safe = baseName.replace(/[\\/:*?"<>|\s]+/g, "-").slice(0, 80) || "vfx-poster";
+        return new File([jpeg], `${safe}.jpg`, { type: "image/jpeg" });
+    } finally {
+        bitmap.close?.();
+    }
+}
+
 /** 提交那一刻冻结的请求；“继续提交剩余”使用同一份参数，不受之后编辑影响。 */
 type BatchRequest = {
     kind: WorkbenchKind;
@@ -884,6 +906,7 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                 }
             }),
         );
+        return accepted.length;
     };
 
     /** 已在服务端的资源直接作为参考；换不到展示地址通常是资源已删除或不属于当前账号，不放进面板。 */
@@ -1791,7 +1814,31 @@ export function WorkbenchPage({ kind }: { kind: WorkbenchKind }) {
                 {presetPending ? <p className="wb-modal-copy">将应用“{presetPending.name}”模板。可以替换当前描述，也可以追加到末尾。</p> : null}
             </AppModal>
 
-            <ReferencePickerDialog open={referenceOpen} onClose={() => setReferenceOpen(false)} prompt={prompt} onChange={setPrompt} variant="prompt" initialKind={referenceKind} mode={kind === "video" ? "video" : "image"} />
+            <ReferencePickerDialog
+                open={referenceOpen}
+                onClose={() => setReferenceOpen(false)}
+                prompt={prompt}
+                onChange={setPrompt}
+                variant="prompt"
+                initialKind={referenceKind}
+                mode={kind === "video" ? "video" : "image"}
+                onReferenceImage={
+                    kind === "video"
+                        ? async ({ id, code, name, url }) => {
+                              try {
+                                  const response = await fetch(url, { credentials: "omit" });
+                                  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                                  const file = await vfxPosterToReferenceFile(await response.blob(), `${code || id}-${name}`);
+                                  const added = await addFiles([file]);
+                                  if (added > 0) message.success(`已把特效示意图「${name}」填入参考图`);
+                                  else message.warning("当前模型不支持参考图或参考图已满，特效提示词已写入，示意图未加入");
+                              } catch {
+                                  message.warning("特效示意图加入参考图失败，特效提示词已写入");
+                              }
+                          }
+                        : undefined
+                }
+            />
         </WorkspacePage>
     );
 }

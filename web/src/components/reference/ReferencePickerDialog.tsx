@@ -7,6 +7,7 @@ import { applyExpressionToPrompt } from "@/components/composition/prompt-express
 import { applyStyleToPrompt } from "@/components/composition/prompt-style";
 import { applyWardrobeToPrompt } from "@/components/composition/prompt-wardrobe";
 import { applyAppearanceRefinement, applyAppearanceToPrompt } from "@/components/composition/prompt-appearance";
+import { applyVfxToPrompt, buildVfxLine } from "@/components/composition/prompt-vfx";
 import { ReferenceSheetDialog } from "./ReferenceSheetDialog";
 import { parseReferenceSheetMessage, type ReferenceSheetRequest } from "./reference-sheet";
 import "./reference-picker.css";
@@ -29,13 +30,17 @@ import "./reference-picker.css";
  *  - 外观：{ type: "appearance:apply", kind: "role" | "refine" | "prompt", text, entryIds, cardName, lang }
  *    variant="appearance"（短剧角色本体外貌描述）写纯外观文本；variant="refine"（短剧造型外观细化）追加/替换
  *    「外观细化：」块；其余入口写入「外观要求：」多行块。
+ *  - 特效：{ type: "vfx:apply", id, code, title, camera, beats, prompt, poster, withReference }
+ *    三拍写成「特效要求：开场，…；推进，…；收束，…。」（去掉 4 秒与秒点、不带机位）；
+ *    withReference=true 且入口提供 onReferenceImage 时，把该条示意图（同源 /vfx/ 下 assets/<id>.webp）
+ *    交给入口填入参考图槽位（不自动提交生成）。仅视频/小影入口显示该页签。
  *  - 独立生成参考表（不写入提示词/外观/造型、不触发 apply、不关闭抽屉）：
  *    { type: "appearance:requestReferenceSheet", kind: "single" | "board", title, sourceName, prompt }
  *    { type: "wardrobe:requestReferenceSheet", kind: "portrait", title, sourceName, prompt }
  *    收到后只弹独立确认弹窗，由用户选择复制提示词或去图片工作台（?refsheet=1）单独生成。
  */
 
-export type ReferenceKind = "composition" | "expression" | "style" | "wardrobe" | "appearance";
+export type ReferenceKind = "composition" | "expression" | "style" | "wardrobe" | "appearance" | "vfx";
 export type ReferenceVariant = "prompt" | "agent" | "appearance" | "refine";
 
 export type ReferenceApplied =
@@ -43,7 +48,8 @@ export type ReferenceApplied =
     | { kind: "expression"; cardId: string; name: string; text: string }
     | { kind: "style"; cardId: string; name: string; core: string }
     | { kind: "wardrobe"; lookId: string; name: string; text: string }
-    | { kind: "appearance"; entryIds: string[]; name: string; text: string };
+    | { kind: "appearance"; entryIds: string[]; name: string; text: string }
+    | { kind: "vfx"; id: string; name: string; text: string };
 
 export const REFERENCE_LIBRARIES: Array<{ kind: ReferenceKind; label: string; title: string }> = [
     { kind: "composition", label: "构图", title: "构图参考" },
@@ -51,6 +57,7 @@ export const REFERENCE_LIBRARIES: Array<{ kind: ReferenceKind; label: string; ti
     { kind: "style", label: "画风", title: "画风参考" },
     { kind: "wardrobe", label: "妆造", title: "妆造参考" },
     { kind: "appearance", label: "外观", title: "外观参考" },
+    { kind: "vfx", label: "特效", title: "特效参考" },
 ];
 
 const LAST_KIND_KEY = "huabu.reference-picker.lastKind";
@@ -59,11 +66,14 @@ const DEFAULT_EXPRESSION_BASE = "/expression/";
 const DEFAULT_STYLE_BASE = "/style/";
 const DEFAULT_WARDROBE_BASE = "/wardrobe/";
 const DEFAULT_APPEARANCE_BASE = "/appearance/";
+const DEFAULT_VFX_BASE = "/vfx/";
+/** 特效图鉴嵌入页在 /vfx/ 下的固定子路径（原站图鉴，可离线嵌入）。 */
+const VFX_ATLAS_ENTRY = "toy/miorning-vfx-atlas/index.html";
 
 function readLastKind(): ReferenceKind {
     try {
         const value = window.localStorage.getItem(LAST_KIND_KEY);
-        return value === "expression" || value === "composition" || value === "style" || value === "wardrobe" || value === "appearance" ? value : "composition";
+        return value === "expression" || value === "composition" || value === "style" || value === "wardrobe" || value === "appearance" || value === "vfx" ? value : "composition";
     } catch {
         return "composition";
     }
@@ -94,6 +104,10 @@ function baseFor(kind: ReferenceKind) {
         const configured = (import.meta.env.VITE_APPEARANCE_BASE as string | undefined)?.trim();
         return configured || DEFAULT_APPEARANCE_BASE;
     }
+    if (kind === "vfx") {
+        const configured = (import.meta.env.VITE_VFX_BASE as string | undefined)?.trim();
+        return configured || DEFAULT_VFX_BASE;
+    }
     const configured = (import.meta.env.VITE_STYLE_BASE as string | undefined)?.trim();
     return configured || DEFAULT_STYLE_BASE;
 }
@@ -101,16 +115,24 @@ function baseFor(kind: ReferenceKind) {
 export type ReferenceEmbedOptions = {
     variant: ReferenceVariant;
     mode?: "image" | "video";
+    /** 仅特效页签：详情里是否显示「带示意图」按钮（父级入口提供 onReferenceImage 时才为 true） */
+    withReference?: boolean;
 };
 
 /** 跨库快捷联动提示：由另一参考库的「去…」按钮触发，随 iframe URL 传给目标页做预筛。 */
 export type ReferenceLinkHint = { from?: "wardrobe" | "appearance"; scene?: string; gender?: string };
 
-export function referenceEmbedUrl(kind: ReferenceKind, { variant, mode = "image" }: ReferenceEmbedOptions, hint?: ReferenceLinkHint) {
+export function referenceEmbedUrl(kind: ReferenceKind, { variant, mode = "image", withReference = false }: ReferenceEmbedOptions, hint?: ReferenceLinkHint) {
     const base = baseFor(kind);
     const url = new URL(base.endsWith("/") ? base : `${base}/`, window.location.origin);
     url.searchParams.set("embed", "1");
     url.searchParams.set("target", variant);
+    if (kind === "vfx") {
+        url.pathname = `${url.pathname}${VFX_ATLAS_ENTRY}`;
+        url.searchParams.set("mode", "video");
+        url.searchParams.set("ref", withReference ? "1" : "0");
+        return url.toString();
+    }
     if (kind === "expression") {
         url.searchParams.set("mode", mode === "video" ? "video" : "image");
         url.searchParams.set("lang", "zh");
@@ -158,6 +180,8 @@ export type ReferencePickerDialogProps = {
     mode?: "image" | "video";
     /** 写入成功后的回调（供 Agent 输入框等显示可移除的参考 chip） */
     onApplied?: (selection: ReferenceApplied) => void;
+    /** 仅特效页签：把「带示意图」选中的同源特效示意图交给入口填入参考图槽位（不自动提交生成） */
+    onReferenceImage?: (image: { id: string; code: string; name: string; url: string }) => void | Promise<void>;
 };
 
 type UndoState = { previousPrompt: string; name: string; kind: ReferenceKind };
@@ -169,15 +193,17 @@ function kindLabel(kind: ReferenceKind) {
     if (kind === "expression") return "表情";
     if (kind === "style") return "画风";
     if (kind === "wardrobe") return "妆造";
+    if (kind === "vfx") return "特效";
     return "外观";
 }
 
-export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant = "prompt", initialKind, mode = "image", onApplied }: ReferencePickerDialogProps) {
+export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant = "prompt", initialKind, mode = "image", onApplied, onReferenceImage }: ReferencePickerDialogProps) {
     const iframeRef = useRef<HTMLIFrameElement | null>(null);
     const promptRef = useRef(prompt);
     const onChangeRef = useRef(onChange);
     const onCloseRef = useRef(onClose);
     const onAppliedRef = useRef(onApplied);
+    const onReferenceImageRef = useRef(onReferenceImage);
     const wasOpenRef = useRef(false);
     const timerRef = useRef<number | null>(null);
     const [undoState, setUndoState] = useState<UndoState | null>(null);
@@ -191,12 +217,17 @@ export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant
     onChangeRef.current = onChange;
     onCloseRef.current = onClose;
     onAppliedRef.current = onApplied;
+    onReferenceImageRef.current = onReferenceImage;
+    // 特效是动态时间轴，只给视频类入口（mode=video）与小影 Agent（variant=agent）显示；图片上下文不显示。
+    const vfxAllowed = mode === "video" || variant === "agent";
+    const visibleLibraries = useMemo(() => REFERENCE_LIBRARIES.filter((item) => item.kind !== "vfx" || vfxAllowed), [vfxAllowed]);
 
     // 每次打开抽屉时决定初始页签：显式入口用 initialKind；通用入口沿用上次使用（首次构图）。
     useEffect(() => {
         if (!open) setSheetRequest(null);
         if (open && !wasOpenRef.current) {
-            const start = initialKind ?? readLastKind();
+            const remembered = initialKind ?? readLastKind();
+            const start = remembered === "vfx" && !vfxAllowed ? "composition" : remembered;
             setActiveKind(start);
             rememberKind(start);
             setWardrobeHint(null);
@@ -204,13 +235,13 @@ export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant
             setSheetRequest(null);
         }
         wasOpenRef.current = open;
-    }, [open, initialKind]);
+    }, [open, initialKind, vfxAllowed]);
 
     const embedSrc = useMemo(() => {
         if (typeof window === "undefined") return "";
         const hint = activeKind === "wardrobe" ? (wardrobeHint ?? undefined) : activeKind === "appearance" ? (appearanceHint ?? undefined) : undefined;
-        return referenceEmbedUrl(activeKind, { variant, mode }, hint);
-    }, [activeKind, variant, mode, wardrobeHint, appearanceHint]);
+        return referenceEmbedUrl(activeKind, { variant, mode, withReference: Boolean(onReferenceImage) }, hint);
+    }, [activeKind, variant, mode, wardrobeHint, appearanceHint, onReferenceImage]);
 
     const selectKind = (kind: ReferenceKind) => {
         setWardrobeHint(null);
@@ -229,6 +260,7 @@ export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant
             if (!frame || event.source !== frame.contentWindow) return;
             const data = event.data as {
                 type?: unknown;
+                id?: unknown;
                 core?: unknown;
                 text?: unknown;
                 cardId?: unknown;
@@ -240,6 +272,13 @@ export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant
                 scene?: unknown;
                 scenes?: unknown;
                 gender?: unknown;
+                title?: unknown;
+                camera?: unknown;
+                beats?: unknown;
+                prompt?: unknown;
+                poster?: unknown;
+                withReference?: unknown;
+                code?: unknown;
             } | null;
             if (!data) return;
             // 角色设定参考表独立生成：只记录请求并弹确认弹窗，绝不写入提示词/外观/造型、不触发 apply、不关闭抽屉。
@@ -340,6 +379,33 @@ export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant
                 const entryIds = Array.isArray(data.entryIds) ? data.entryIds.filter((item): item is string => typeof item === "string") : [];
                 onAppliedRef.current?.({ kind: "appearance", entryIds, name, text });
                 setUndoState({ previousPrompt, name, kind: "appearance" });
+            } else if (data.type === "vfx:apply") {
+                const beats = Array.isArray(data.beats) ? data.beats.filter((item): item is string => typeof item === "string" && item.trim() !== "") : [];
+                if (!beats.length) return;
+                const next = applyVfxToPrompt(previousPrompt, beats);
+                if (next === previousPrompt) {
+                    onCloseRef.current();
+                    return;
+                }
+                onChangeRef.current(next);
+                const code = typeof data.code === "string" ? data.code.trim() : "";
+                const name = (typeof data.title === "string" && data.title.trim()) || displayName || "特效参考";
+                const text = buildVfxLine(beats);
+                const vfxId = typeof data.id === "string" ? data.id : "";
+                onAppliedRef.current?.({ kind: "vfx", id: vfxId, name, text });
+                // 参考图联动：只接受同源、位于特效静态站下的示意图地址；失败时不影响提示词写入。
+                if (data.withReference === true && onReferenceImageRef.current) {
+                    try {
+                        const poster = new URL(typeof data.poster === "string" ? data.poster : "", window.location.origin);
+                        const basePath = new URL(baseFor("vfx"), window.location.origin).pathname;
+                        if (poster.origin === window.location.origin && poster.pathname.startsWith(basePath) && poster.pathname.includes("/assets/") && poster.pathname.endsWith(".webp")) {
+                            void onReferenceImageRef.current({ id: vfxId, code, name, url: poster.toString() });
+                        }
+                    } catch {
+                        /* 忽略非法示意图地址，提示词照常写入 */
+                    }
+                }
+                setUndoState({ previousPrompt, name, kind: "vfx" });
             } else {
                 return;
             }
@@ -377,24 +443,26 @@ export function ReferencePickerDialog({ open, onClose, prompt, onChange, variant
                 title={
                     <div className="reference-picker-head">
                         <div className="reference-picker-tabs" role="tablist" aria-label="参考库">
-                            {REFERENCE_LIBRARIES.map((item) => (
+                            {visibleLibraries.map((item) => (
                                 <button key={item.kind} type="button" role="tab" aria-selected={activeKind === item.kind} className={`reference-picker-tab${activeKind === item.kind ? " is-active" : ""}`} onClick={() => selectKind(item.kind)}>
                                     {item.label}
                                 </button>
                             ))}
                         </div>
                         <span className="reference-picker-hint">
-                            {variant === "refine" && activeKind === "appearance"
-                                ? "挑外观细化，加入这套造型"
-                                : activeKind === "appearance"
-                                  ? variant === "appearance"
-                                      ? "挑外观词条，写进角色外貌描述"
-                                      : "挑外观词条，把要求加进当前提示词"
-                                  : variant === "appearance"
-                                    ? "挑一套妆造，写进角色造型外观"
-                                    : variant === "refine"
-                                      ? "看图找参考，选一张把要求加进这套造型"
-                                      : "看图找参考，选一张把要求加进当前提示词"}
+                            {activeKind === "vfx"
+                                ? "挑一条特效，把三拍写进当前提示词"
+                                : variant === "refine" && activeKind === "appearance"
+                                  ? "挑外观细化，加入这套造型"
+                                  : activeKind === "appearance"
+                                    ? variant === "appearance"
+                                        ? "挑外观词条，写进角色外貌描述"
+                                        : "挑外观词条，把要求加进当前提示词"
+                                    : variant === "appearance"
+                                      ? "挑一套妆造，写进角色造型外观"
+                                      : variant === "refine"
+                                        ? "看图找参考，选一张把要求加进这套造型"
+                                        : "看图找参考，选一张把要求加进当前提示词"}
                         </span>
                     </div>
                 }

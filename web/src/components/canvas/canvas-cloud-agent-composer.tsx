@@ -24,6 +24,7 @@ import {
     Share2,
     Shirt,
     ShoppingBag,
+    Sparkles,
     Smile,
     Square,
     SquareDashedMousePointer,
@@ -51,6 +52,7 @@ import { removeExpressionFromPrompt } from "@/components/composition/prompt-expr
 import { removeStyleFromPrompt } from "@/components/composition/prompt-style";
 import { removeWardrobeFromPrompt } from "@/components/composition/prompt-wardrobe";
 import { removeAppearanceFromPrompt } from "@/components/composition/prompt-appearance";
+import { removeVfxFromPrompt } from "@/components/composition/prompt-vfx";
 
 export const MIN_AGENT_PROMPT_HEIGHT = 60;
 
@@ -316,6 +318,7 @@ export function AgentChatComposer({
         style?: { name: string; core: string };
         wardrobe?: { name: string; text: string };
         appearance?: { name: string; text: string };
+        vfx?: { id: string; name: string; text: string };
     }>({});
     // 仅当输入框里仍保留对应参考写入的段时才显示 chip；用户手动删改或撤销后自动隐藏。
     const activeComposition = referenceApplied.composition && prompt.includes(`构图要求：${referenceApplied.composition.core}`) ? referenceApplied.composition : null;
@@ -323,6 +326,7 @@ export function AgentChatComposer({
     const activeStyle = referenceApplied.style && prompt.includes(`画风要求：${referenceApplied.style.core}`) ? referenceApplied.style : null;
     const activeWardrobe = referenceApplied.wardrobe && prompt.includes(`妆造要求：${referenceApplied.wardrobe.text}`) ? referenceApplied.wardrobe : null;
     const activeAppearance = referenceApplied.appearance && prompt.includes(`外观要求：${referenceApplied.appearance.text}`) ? referenceApplied.appearance : null;
+    const activeVfx = referenceApplied.vfx && prompt.includes(`特效要求：${referenceApplied.vfx.text}`) ? referenceApplied.vfx : null;
     const removeComposition = () => {
         setReferenceApplied((current) => ({ ...current, composition: undefined }));
         onPromptChange(removeCompositionFromPrompt(prompt));
@@ -343,12 +347,17 @@ export function AgentChatComposer({
         setReferenceApplied((current) => ({ ...current, appearance: undefined }));
         onPromptChange(removeAppearanceFromPrompt(prompt));
     };
+    const removeVfx = () => {
+        setReferenceApplied((current) => ({ ...current, vfx: undefined }));
+        onPromptChange(removeVfxFromPrompt(prompt));
+    };
     const handleReferenceApplied = (selection: ReferenceApplied) => {
         setReferenceApplied((current) => {
             if (selection.kind === "composition") return { ...current, composition: { name: selection.name, core: selection.core } };
             if (selection.kind === "expression") return { ...current, expression: { name: selection.name, text: selection.text } };
             if (selection.kind === "style") return { ...current, style: { name: selection.name, core: selection.core } };
             if (selection.kind === "wardrobe") return { ...current, wardrobe: { name: selection.name, text: selection.text } };
+            if (selection.kind === "vfx") return { ...current, vfx: { id: selection.id, name: selection.name, text: selection.text } };
             return { ...current, appearance: { name: selection.name, text: selection.text } };
         });
     };
@@ -660,6 +669,21 @@ export function AgentChatComposer({
                                 }
                             >
                                 外观参考：{activeAppearance.name}
+                            </AgentContextChip>
+                        </div>
+                    ) : null}
+                    {activeVfx ? (
+                        <div className="agent-composer-canvas-selection">
+                            <AgentContextChip
+                                icon={<Sparkles className="size-3.5 shrink-0" aria-hidden="true" />}
+                                title="发送时会带着这条特效三拍要求，让 Agent 按此写视频提示词"
+                                actions={
+                                    <button type="button" className="agent-context-chip-action" aria-label="移除特效参考" onClick={removeVfx}>
+                                        <X className="size-3" aria-hidden="true" />
+                                    </button>
+                                }
+                            >
+                                特效参考：{activeVfx.name}
                             </AgentContextChip>
                         </div>
                     ) : null}
