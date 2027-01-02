@@ -3,6 +3,24 @@
 > 每次发版追加：tag、commit、改动、验证结果、回滚方式。
 > 规则见项目根目录的 `AGENTS.md`（本仓库外，仅本机）。
 
+## v1.9.4-local.20270102-14（功能：统一「画面参考」抽屉新增「特效」页签——喵咛特效图鉴嵌入版 `/vfx/` 第 6 页签、三拍提示词写入与撤销、视频工作台示意图联动参考图、小影特效参考 chip；技能「特效参考」）
+
+- **基准**：基于 `dev` `1a50f470`；只改 `web` 前端（修改 `components/reference/ReferencePickerDialog.tsx`、`pages/workbench/image-workbench-page.tsx`、`components/canvas/canvas-cloud-agent-composer.tsx`；新增 `components/composition/prompt-vfx.ts`、`test/prompt-vfx.test.ts`、`test/reference-picker-vfx.test.ts`）；无后端、无 Schema（仍 136）、无计费/模型/配置变更。静态站 `/vfx/` 与技能包「特效参考」另行外挂，不进镜像、不进公开仓库。
+- **前端**：
+  - `ReferencePickerDialog` 第 6 页签「特效」：仅 `mode=video` 或 `variant=agent`（小影）显示，图片/电商出图入口不显示；上次页签为特效但当前入口不支持时回退构图。`referenceEmbedUrl("vfx")` → `/vfx/toy/miorning-vfx-atlas/index.html?embed=1&target=prompt&mode=video&ref=1|0`（入口提供 `onReferenceImage` 时为 1）；新增可选第 4 参数 `origin`（默认取 `window.location.origin`）便于测试。
+  - `prompt-vfx.ts`：三拍写入「特效要求：开场，{0–1秒原句}；推进，{1–3秒原句}；收束，{3–4秒原句}。」——去掉原版“4秒”与绝对秒点、默认不带机位、不带 FX 编号；整块替换（重复块只留第一处）、8 秒撤销、不碰构图/表情/画风/妆造/外观段；`withCamera` 可选时另起一行「机位建议：…。」，`removeVfxFromPrompt` 一并移除。
+  - 参考图联动：iframe 详情「＋ 带示意图」发 `vfx:apply{withReference:true,poster}`；父级校验同源且地址位于 `/vfx/` 下 `/assets/*.webp` 后回调 `onReferenceImage`。视频工作台实现：fetch 示意图 → `createImageBitmap` + canvas 转 JPEG(0.92) → 复用 `addFiles`/`uploadResourceFile` 上传并进入参考图槽位（不自动提交生成）；槽位不支持/已满时提示且提示词照常写入。`addFiles` 末尾返回 `accepted.length`（不改变既有调用方行为）。
+  - 小影云 Agent 输入框：新增「特效参考：<名>」chip（prompt 内仍含「特效要求：」段时显示），可点 × 移除并恢复原文。
+  - 其他入口按既有 `mode` 自动出现页签：画布视频节点/短剧段落等 `mode=video` 入口可写三拍；短剧分镜首帧、电商出图（`mode=image`）不显示。
+- **静态站 `/vfx/`（嵌入版，2027-01-02 构建）**：`docs/特效图鉴集成调研-20270102/vfx-site`（原站镜像 + `embed.css` + `embed-bridge.js`；`index.html` 详情加「＋ 加入提示词」「＋ 带示意图」；`video-library.js` 卷内视频基址改为始终同源相对 `../miorning-vfx-vol-XX/`；embed 隐藏返回桌面/加载DLC/夜间/hero/页脚，筛选默认展开、2 列网格）。1492 文件 729,288,615 B。脚本 `scripts/deploy_vfx_static.sh`（tar 流上传→文件数/关键哈希校验→`releases/vfx/20270102-1`→`releases/vfx/current` 原子切换→公网烟测；失败回切；旧版本不删）与 `scripts/enable_vfx_nginx.sh`（补 `location = /vfx` 301 + `location ^~ /vfx/` root /srv/huabu try_files =404，备份+`nginx -t`+reload）。
+- **技能**：「特效参考 · 464 条动态特效三拍提示词」（`vfx-reference`，tag creative，公开启用，3 文件 337,958 B；zip 89,977 B sha256 `ac0b6fef65dc31f54019647e0b5c8e382176c6aed4c75a7a570a5a4de51464bd`），464 条全量三拍 + 开场/推进/收束写法规则（不改原句、不写编号/秒点/机位、已有段替换、演示主体冲突时改写主体、参考图提示）；由 `scripts/install_vfx_skill.sh` 以管理员临时会话安装并即删会话。**测试站已装 skillId `4740f3a33f60c3c4707f4e56051a97a9`**。
+- **验证**：
+  - 本地：`bun test test/prompt-vfx.test.ts test/reference-picker-vfx.test.ts`（12 pass）+ `prompt-style`/`reference-picker-sheet.interaction` 共 27 pass；`tsc --noEmit` 通过；`bun scripts/verify-before-push.mjs`（HEAD `1a50f470`）**13 项、0 失败**（194.6s，并行 10；web:test 4377 用例全绿）。首次全量曾因测试伪造全局 `window` 污染同进程 53 个无关用例，已改为显式传 origin 并复验通过。
+  - 本地嵌入页：640px 视口下 2 列卡片（24 张/页）、筛选展开、侧栏隐藏；详情三按钮可见（加入提示词/带示意图/复制提示词）；卷内条目 fire-01 的 ref/text 视频同源加载 readyState=4、时长 4.000s。
+  - 测试站静态站：`/vfx/toy/miorning-vfx-atlas/index.html` 200 且含 embed-bridge.js、`/vfx/version.json` version=20270102-1、fire-05.webp 与 vol-01 fire-01/ref.mp4 远端 sha256 与本地一致、不存在路径 404、`/composition/ /style/ /wardrobe/ /appearance/ /yizi/catalogs/current/manifest.json` 均 200；Nginx 备份 `/etc/nginx/sites-available/yingce-origin.conf.bak.pre-vfx-20270102172544`。
+  - 待回填：Actions run / digest / 测试站镜像升级与真实抽屉 E2E（提示词写入+撤销+示意图进参考图槽位+小影 chip）/ 生产上线结果。
+- **回滚**：镜像改回 `v1.9.4-local.20270102-13` 并 `compose up -d`（无 Schema 变更，无需恢复数据）；静态站 `/srv/huabu/releases/vfx/current` 切回上一版本（本次首发无旧版：暂停使用可恢复 Nginx 备份并 reload、移除 `/srv/huabu/vfx` 软链，`releases/vfx/20270102-1` 保留）；技能在管理员技能库停用（`skills.status=0`，可恢复）。
+
 ## v1.9.4-local.20270102-13（修复：提示词含「人物角色创作…短剧」等正常描述误触发短剧创建动作契约，导致已完成的 Agent 运行被标记失败）
 
 - **基准**：基于 `dev` `b85860a8`；只改后端 `internal/app/cloud_agent_action_contract.go` 与 `_test.go`；无 Schema/计费/前端/skill 变更。
