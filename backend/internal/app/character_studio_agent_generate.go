@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"gorm.io/gorm"
@@ -25,7 +26,7 @@ const (
 	characterStudioGenerateTitle       = "确认生成人物角色图"
 	characterStudioGenerateRequestID   = "character-studio-gen:"
 	characterStudioTaskPromptPreview   = 2000
-	characterStudioGenerateGuidance    = "图片生成任务已提交，可用 character_studio_task_get(taskId) 查询状态与结果；成功后可用 character_studio_send 发送；不会自动保存为人物角色或发送画布/短剧。"
+	characterStudioGenerateGuidance    = "图片生成任务已提交，可用 character_studio_task_get(taskId)（可加 waitSeconds=20 等待至完成或超时）查询状态与结果；成功后可用 character_studio_send 发送；不会自动保存为人物角色或发送画布/短剧。"
 )
 
 // characterStudioGenerateModelSelection 是 generate 的显式模型选择；必须且只能给一种来源。
@@ -762,13 +763,14 @@ func cloudAgentHandleCharacterStudioGenerate(repo *repository.Repository, userID
 
 // CharacterStudioTaskGetRequest 是 character_studio_task_get 的严格入参。
 type CharacterStudioTaskGetRequest struct {
-	TaskID string `json:"taskId"`
+	TaskID      string `json:"taskId"`
+	WaitSeconds *int   `json:"waitSeconds"`
 }
 
 func characterStudioTaskGuidance(status model.TaskStatus, outputCount int) string {
 	switch status {
 	case model.TaskStatusQueued, model.TaskStatusRunning:
-		return "图片生成任务仍在排队或生成中，请稍后用 character_studio_task_get(taskId) 再查；不要重复调用 character_studio_generate 重复提交。"
+		return "图片生成任务仍在排队或生成中，可用 character_studio_task_get(taskId, waitSeconds=20) 等待到完成或超时再查；不要重复调用 character_studio_generate 重复提交。"
 	case model.TaskStatusSucceeded:
 		if outputCount > 0 {
 			return "图片生成已完成。可用 outputs[].resourceId 调用 character_studio_send 发送到画布/短剧/人物角色资产；不会自动保存为人物角色或发送画布/短剧。"
@@ -905,15 +907,37 @@ func cloudAgentHandleCharacterStudioTaskGet(repo *repository.Repository, userID 
 	if taskID == "" {
 		return nil, &cloudAgentArgumentError{BadAuthRequest("taskId 必填：取 character_studio_generate 返回的 taskId")}
 	}
-	task, err := repo.TaskForUser(userID, taskID)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, &cloudAgentArgumentError{BadAuthRequest("任务不存在或无权查看")}
-		}
-		return nil, err
+	waitSeconds := 0
+	if args.WaitSeconds != nil {
+		waitSeconds = *args.WaitSeconds
 	}
-	if !strings.HasPrefix(task.RequestID, characterStudioGenerateRequestID) {
-		return nil, &cloudAgentArgumentError{BadAuthRequest("只能查看 character_studio_generate 提交的人物角色生成任务")}
+	if waitSeconds < 0 || waitSeconds > 30 {
+		return nil, &cloudAgentArgumentError{BadAuthRequest("waitSeconds 需为 0 到 30 的整数（秒）")}
+	}
+	// 可选在工具内等待到任务终态（最多 30 秒），让模型一次调用即可拿到生成结果并继续下一步；
+	// 不轮询重提交、不改任务状态，超时仍如实返回当前 running 状态。
+	deadline := time.Now().Add(time.Duration(waitSeconds) * time.Second)
+	startedWait := time.Now()
+	var task *model.Task
+	for {
+		loaded, err := repo.TaskForUser(userID, taskID)
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, &cloudAgentArgumentError{BadAuthRequest("任务不存在或无权查看")}
+			}
+			return nil, err
+		}
+		task = loaded
+		if !strings.HasPrefix(task.RequestID, characterStudioGenerateRequestID) {
+			return nil, &cloudAgentArgumentError{BadAuthRequest("只能查看 character_studio_generate 提交的人物角色生成任务")}
+		}
+		if task.Status == model.TaskStatusSucceeded || task.Status == model.TaskStatusFailed || task.Status == model.TaskStatusCancelled {
+			break
+		}
+		if !time.Now().Before(deadline) {
+			break
+		}
+		time.Sleep(time.Second)
 	}
 	result := cloudAgentTaskDiagnostic(repo, task)
 	result["taskId"] = task.ID
@@ -925,6 +949,7 @@ func cloudAgentHandleCharacterStudioTaskGet(repo *repository.Repository, userID 
 	result["createdAt"] = task.CreatedAt
 	result["startedAt"] = task.StartedAt
 	result["completedAt"] = task.CompletedAt
+	result["waitedSeconds"] = int(time.Since(startedWait).Seconds())
 	outputs := characterStudioTaskOutputs(repo, userID, task)
 	result["outputs"] = outputs
 	if task.Status == model.TaskStatusFailed || task.Status == model.TaskStatusCancelled {

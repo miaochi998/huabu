@@ -3,6 +3,15 @@
 > 每次发版追加：tag、commit、改动、验证结果、回滚方式。
 > 规则见项目根目录的 `AGENTS.md`（本仓库外，仅本机）。
 
+## v1.9.4-local.20270102-12（修复：character_studio_task_get 支持 waitSeconds 等待任务终态）
+
+- **基准**：基于 `dev` `7ab833ce`；只改后端 `internal/app/character_studio_agent_generate.go`、`cloud_agent_tools.go`、golden（schema 增加可选 `waitSeconds`）；无 Schema/计费/前端变更。
+- **问题（-11 测试站真实小影 E2E 发现）**：`character_studio_generate` 已成功提交并 12 秒完成（任务 `fe00c43a95bd1b3646e637433ce45565` succeeded，产出 1024×1024 jpeg 420,322 B，资源 `6212c8d15f983052709cb6c582d5edfc`，扣费 1 积分），但小影提交后只调用一次 `character_studio_task_get(taskId)` 得到 `running` 就结束本轮（提示未拿到 resourceId、暂不执行保存），未自动继续查询结果与调用 send。
+- **修复**：`character_studio_task_get` 入参增加可选 `waitSeconds`（整数 0–30，默认 0）；后端在任务未终态时每秒重查同一本人任务（不重复提交、不改状态），直到 succeeded/failed/cancelled 或超时后返回最新状态、outputs、计费与 guidance；返回新增 `waitedSeconds`；guidance 改为提示 `character_studio_task_get(taskId)（可加 waitSeconds=20 等待至完成或超时）`；schema 描述同步，golden 更新。
+- **测试**：`UPDATE_GOLDEN=1 go test ./internal/app -run 'TestCloudAgentToolSchemaGolden|TestCloudAgentSupportedToolNamesGolden'` ok；`go test ./internal/app -run 'CharacterStudio|CloudAgentToolSchema|CloudAgentSupportedToolNames' -count=1` ok（3.9s）；推送前 verify 结果待回填。
+- **上线 / 真实 E2E / 文档**：待回填。
+- **回滚**：后端单点改动，回滚镜像到 `v1.9.4-local.20270102-11` 即可。
+
 ## v1.9.4-local.20270102-11（功能：人物角色创作 Phase B——小影直接生成、任务查询、发送到画布/短剧/人物角色资产 + 技能库默认可用标识与市场去冗余）
 
 - **基准**：基于 `dev` `081b2760`；**改后端 + 前端**；无数据库 Schema 变更（仍为 136）；无计费/模型/价格配置改动（生成沿用现有任务预留/结算）；不改 `/yizi` 与 Nginx；不改两机 compose（上一版已加只读挂载与 env）。

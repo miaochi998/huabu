@@ -486,7 +486,7 @@ func cloudAgentAllToolSchemas() []map[string]any {
 	generateProperties["slots"].(map[string]any)["description"] = "与 recipeId 二选一；参考槽位同 draft；可用 lib=external + 本人已就绪图片 resourceId 复用已有资源"
 	generateProperties["adultConfirmed"].(map[string]any)["description"] = "默认 false；所选参考含 18+ 时必须用户本轮明确确认后传 true"
 	add(agenttool.CharacterStudioGenerate, "用人物角色方案生成图片。必须显式传 modelSelection（取自 character_studio_models 的 selection：logicalModelId，或 channelId+channelModelKey）；recipeId 与 slots 二选一。服务端重算提示词并校验目录/18+/模型/报价；总是先审批，批准后上传参考图并提交真实生成任务、产生实际扣费；一次只生成一次，失败不自动重试不换模型。不自动发送或保存。", generateProperties, "modelSelection")
-	add(agenttool.CharacterStudioTaskGet, "查询本人由 character_studio_generate 创建的人物角色生成任务（只读，不能读任意其他任务）。返回状态/阶段/进度/失败原因、outputs 图片资源、计费与下一步指引；状态会变化，不要因此重复提交生成。", map[string]any{"taskId": str("character_studio_generate 返回的 taskId")}, "taskId")
+	add(agenttool.CharacterStudioTaskGet, "查询本人由 character_studio_generate 创建的人物角色生成任务（只读，不能读任意其他任务）。返回状态/阶段/进度/失败原因、outputs 图片资源、计费与下一步指引；状态会变化，不要因此重复提交生成。任务未完成时可传 waitSeconds（0-30，默认0）让后端等待到完成或超时再返回最新结果。", map[string]any{"taskId": str("character_studio_generate 返回的 taskId"), "waitSeconds": map[string]any{"type": "integer", "minimum": 0, "maximum": 30, "description": "可选：等待任务到完成/失败或超时的秒数（0-30，默认0）"}}, "taskId")
 	add(agenttool.CharacterStudioSend, "把已有图片发送到画布图片节点、短剧角色参考图或人物角色资产；不生成、不扣费，总是先审批。resourceId 与 roleId 二选一。canvas 需要当前对话画布或本人 canvasId（有当前画布时须一致）；drama 需要 projectId+castId 且仅 character 角色；assets 可用 name（≤120，默认人物角色-MM-DD HH:mm）与 recipeId（附本人方案），已存在的 roleId 幂等返回。", map[string]any{
 		"resourceId":      str("本人已就绪图片资源 ID；与 roleId 二选一"),
 		"roleId":          str("本人人物角色资产 ID；与 resourceId 二选一"),

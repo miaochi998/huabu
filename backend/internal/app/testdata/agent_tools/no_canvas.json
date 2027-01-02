@@ -1078,7 +1078,7 @@
   },
   {
     "function": {
-      "description": "查询本人由 character_studio_generate 创建的人物角色生成任务（只读，不能读任意其他任务）。返回状态/阶段/进度/失败原因、outputs 图片资源、计费与下一步指引；状态会变化，不要因此重复提交生成。",
+      "description": "查询本人由 character_studio_generate 创建的人物角色生成任务（只读，不能读任意其他任务）。返回状态/阶段/进度/失败原因、outputs 图片资源、计费与下一步指引；状态会变化，不要因此重复提交生成。任务未完成时可传 waitSeconds（0-30，默认0）让后端等待到完成或超时再返回最新结果。",
       "name": "character_studio_task_get",
       "parameters": {
         "additionalProperties": false,
@@ -1086,6 +1086,12 @@
           "taskId": {
             "description": "character_studio_generate 返回的 taskId",
             "type": "string"
+          },
+          "waitSeconds": {
+            "description": "可选：等待任务到完成/失败或超时的秒数（0-30，默认0）",
+            "maximum": 30,
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
